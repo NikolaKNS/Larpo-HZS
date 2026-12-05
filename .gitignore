@@ -1,0 +1,13 @@
+node_modules/
+.expo/
+dist/
+.env
+.env.local
+*.log
+.DS_Store
+backend/dist/
+scripts/.cache/
+.larpo-api.pid
+.larpo-api.log
+.expo-export/
+npm-debug.log*
