@@ -139,12 +139,12 @@ Izmereno u ovoj verziji fajla `shared/route.json`:
 
 | Trka | Zvanično | Izmereno na tragu |
 | --- | --- | --- |
-| Maraton | 42,195 m | oko 54,6 km |
-| Polumaraton | 21,1 km | oko 25,6 km |
-| 10K | 10 km | oko 11,7 km |
-| 5K | nema posebne trke 2026. | prvih 5 km maratonskog traga |
+| Maraton | 42,195 m | 43,6 km (centarlinija ulica) |
+| Polumaraton | 21,0975 km | 21,0 km |
+| 10K | 10 km | 10,0 km |
+| 5K | nema posebne trke 2026. | prvih 5,0 km maratonskog traga |
 
-Razlika nastaje jer trag ide sredinom OSM ulica, ponekad dužom kolovoznom niti, i jer neke raskrsnice nisu čvor koji dele obe ulice pa se ubaci kratak OSRM spoj. Na kartici staze pišu obe brojke.
+Polumaraton i trka na 10 km poklapaju se sa zvaničnom dužinom. Maratonska linija je oko 1,4 km duža od sertifikovanih 42,195 km jer prati sredinu kolovoza na OpenStreetMap-u, a ne tangente kojima se meri sertifikovana staza. Javni GPX na MarathonMap je staza iz 2024. i ima drugi start, pa nije korišćen. Obilasci koji su ranije razvlačili trag na 54 km više se ne ubacuju: OSRM spaja samo kratku rupu, i samo ako taj spoj nije duži od prave linije. Na kartici staze pišu i izmerena i zvanična dužina.
 
 Okrepne stanice: na sajtu za 2026. piše „uskoro više informacija“. U aplikaciji ih ima ravnomerno duž traga (maraton 2025. imao je 13). To su orijentiri, ne objavljene koordinate.
 

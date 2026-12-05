@@ -1,6 +1,7 @@
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
 import { Platform, StyleSheet } from "react-native";
-import MapView, { Marker, Polyline, type MapMarkerProps, type Region } from "react-native-maps";
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE, type MapMarkerProps, type Region } from "react-native-maps";
+import { googleMapsKey } from "@/lib/api";
 import { BELGRADE, colors } from "@/theme";
 
 const darkMapStyle = [
@@ -52,7 +53,8 @@ export const RaceMap = forwardRef<RaceMapHandle, Props>(function RaceMap(
       style={StyleSheet.absoluteFill}
       initialRegion={region ?? BELGRADE}
       userInterfaceStyle="dark"
-      customMapStyle={Platform.OS === "android" ? darkMapStyle : undefined}
+      provider={Platform.OS === "android" && googleMapsKey ? PROVIDER_GOOGLE : undefined}
+      customMapStyle={Platform.OS === "android" && googleMapsKey ? darkMapStyle : undefined}
       showsUserLocation={showsUserLocation}
       showsCompass
       rotateEnabled

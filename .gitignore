@@ -7,5 +7,7 @@ dist/
 .DS_Store
 backend/dist/
 scripts/.cache/
+.larpo-api.pid
+.larpo-api.log
 .expo-export/
 npm-debug.log*

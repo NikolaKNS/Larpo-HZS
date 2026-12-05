@@ -1,4 +1,5 @@
 import type { LatLng } from "../../../shared/metrics";
+import { latchOffline, offlineRequest } from "@/data/offline";
 
 export const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000";
 export const osrmUrl = (process.env.EXPO_PUBLIC_OSRM_URL ?? "https://router.project-osrm.org").replace(/\/$/, "");
@@ -18,20 +19,41 @@ export class ApiError extends Error {
   }
 }
 
+function statusError(error: unknown): ApiError | null {
+  if (!error || typeof error !== "object" || !("status" in error)) return null;
+  const status = Number((error as { status: unknown }).status);
+  if (!Number.isFinite(status) || status <= 0) return null;
+  const message = error instanceof Error ? error.message : "Zahtev nije prihvaćen.";
+  return new ApiError(status, message);
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  let response: Response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
   try {
-    response = await fetch(`${apiUrl}${path}`, { ...init, headers });
-  } catch {
-    throw new ApiError(0, `API nije dostupan na ${apiUrl}.`);
+    const response = await fetch(`${apiUrl}${path}`, { ...init, headers, signal: controller.signal });
+    const text = await response.text();
+    const body = text ? JSON.parse(text) : null;
+    if (!response.ok) throw new ApiError(response.status, body?.error ?? `Greška ${response.status}`);
+    return body as T;
+  } catch (error) {
+    const logical = statusError(error);
+    if (logical) throw logical;
+    if (error instanceof ApiError) throw error;
+    latchOffline();
+    try {
+      return offlineRequest<T>(path, init, token);
+    } catch (offlineError) {
+      const offlineLogical = statusError(offlineError);
+      if (offlineLogical) throw offlineLogical;
+      throw offlineError;
+    }
+  } finally {
+    clearTimeout(timer);
   }
-  const text = await response.text();
-  const body = text ? JSON.parse(text) : null;
-  if (!response.ok) throw new ApiError(response.status, body?.error ?? `Greška ${response.status}`);
-  return body as T;
 }
 
 export type User = {

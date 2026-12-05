@@ -4,6 +4,32 @@ Mobilna aplikacija za **39. Powerade Beogradski maraton** (18–19. april 2026).
 
 Larpo prati trku (GPS, tempo, brzina, koraci), pokazuje drugare uživo, rang listu, značke i stazu. Ima demo režim da se snimak od 5–10 minuta uradi bez pravog trčanja.
 
+## Run on Mac
+
+One command on Apple Silicon, with Xcode and Homebrew, and without Docker or an existing Postgres:
+
+```bash
+bash scripts/run-mac.sh
+```
+
+The script is safe to run again. It will:
+
+1. Install `postgresql@16` with Homebrew if it is missing, and CocoaPods if a native iOS build needs `pod`.
+2. Start Postgres, create the `larpo` role and database, migrate, and seed.
+3. Start the API in the background on port 4000 (log: `.larpo-api.log`).
+4. Write `mobile/.env` with `EXPO_PUBLIC_API_URL=http://localhost:4000`. An existing Google Maps key on that line is kept. The iOS app uses Apple Maps and does not need a key.
+5. Install npm dependencies, then `npx expo run:ios` so the simulator gets a real Larpo `.app`. If that build fails, it falls back to `npx expo start --ios` (Expo Go).
+
+Stop the API when you are done:
+
+```bash
+bash scripts/stop-mac.sh
+```
+
+`bash scripts/stop-mac.sh --postgres` also stops the Homebrew Postgres service. By default Postgres keeps running.
+
+If the API is down, the app does not open on a blank screen. It switches to an offline demo bundled in the client: the 2026 course, Ana Petrović (bib 1042), the seeded runners, the leaderboard, and a demo run you can still start.
+
 ## Šta je u repou
 
 - `mobile/` — Expo (React Native, TypeScript), radi u Expo Go na iOS-u i Androidu

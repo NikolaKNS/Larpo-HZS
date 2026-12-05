@@ -393,16 +393,15 @@ function append(line, pts) {
   }
 }
 
-function meetingNode(fromGraph, toGraph, near) {
-  const cell = 0.0012;
+function meetingNodes(fromGraph, toGraph, maxGap = 55) {
+  const cell = 0.001;
   const buckets = new Map();
   for (const node of toGraph.nodes.values()) {
     const key = `${Math.floor(node.lat / cell)}:${Math.floor(node.lng / cell)}`;
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(node);
   }
-  let best = null;
-  let bestAlong = Infinity;
+  const found = [];
   for (const node of fromGraph.nodes.values()) {
     const cy = Math.floor(node.lat / cell);
     const cx = Math.floor(node.lng / cell);
@@ -414,14 +413,40 @@ function meetingNode(fromGraph, toGraph, near) {
         }
       }
     }
-    if (gap > 70) continue;
-    const along = haversine(node, near);
-    if (along < bestAlong) {
-      bestAlong = along;
-      best = node;
-    }
+    if (gap <= maxGap) found.push(node);
   }
-  return best;
+  const kept = [];
+  for (const node of found) {
+    if (!kept.some((other) => haversine(other, node) < 45)) kept.push(node);
+  }
+  return kept;
+}
+
+function pathBetween(graph, startK, goalK, maxMeters) {
+  const path = shortest(graph, startK, goalK);
+  if (!path) return null;
+  const meters = pathLength(path);
+  if (meters > maxMeters) return null;
+  return { path, meters };
+}
+
+/** Join two points only when the road leg is almost as short as the straight line. */
+async function snap(line, from, to, notes, label) {
+  const straight = haversine(from, to);
+  if (straight < 20) return to;
+  if (straight > 450) {
+    notes.push(`${label}: gap ${Math.round(straight)}m left open`);
+    return from;
+  }
+  const leg = await osrmLeg(from, to);
+  const walked = leg ? pathLength(leg) : Infinity;
+  if (leg && walked < 550 && walked < straight * 1.8) {
+    append(line, leg);
+    notes.push(`${label}: snap ${Math.round(walked)}m`);
+    return to;
+  }
+  notes.push(`${label}: snap rejected ${Math.round(walked)}m`);
+  return from;
 }
 
 async function traceCourse(sequence, graphs, anchor) {
@@ -436,12 +461,8 @@ async function traceCourse(sequence, graphs, anchor) {
     const nextGraph = nextId && graphs.get(nextId)?.nodes.size ? graphs.get(nextId) : null;
     if (!graph || graph.nodes.size === 0) {
       const hop = nextGraph ? nearestNode(nextGraph, cursor) : null;
-      if (hop && hop.distance > 20 && hop.distance < 2500) {
-        const leg = await osrmLeg(cursor, hop.node);
-        if (leg && pathLength(leg) < 3000) append(line, leg);
-        cursor = { lat: hop.node.lat, lng: hop.node.lng };
-        notes.push(`${id}: missing, bridged ${Math.round(hop.distance)}m`);
-      } else notes.push(`${id}: no ways`);
+      if (hop) cursor = await snap(line, cursor, hop.node, notes, `${id} missing`);
+      else notes.push(`${id}: no ways`);
       continue;
     }
     const start = nearestNode(graph, cursor);
@@ -449,40 +470,68 @@ async function traceCourse(sequence, graphs, anchor) {
       notes.push(`${id}: empty`);
       continue;
     }
-    if (start.distance > 40 && start.distance < 1600) {
+    if (start.distance > 30 && start.distance <= 160) {
+      append(line, [start.node]);
+    } else if (start.distance > 160) {
       const leg = await osrmLeg(cursor, start.node);
-      if (leg && pathLength(leg) < 2000) append(line, leg);
-    }
-    let goal = nextGraph ? meetingNode(graph, nextGraph, start.node) : nearestNode(graph, anchor)?.node;
-    if (!goal) goal = start.node;
-    let path = shortest(graph, start.node.k, goal.k);
-    let meters = path ? pathLength(path) : 0;
-    if (meters > 6000) {
-      path = null;
-      meters = 0;
-    }
-    if (!path || meters < 15) {
-      const hop = nextGraph ? nearestNode(nextGraph, cursor) : null;
-      const leg = hop && hop.distance < 2500 ? await osrmLeg(cursor, hop.node) : null;
-      if (leg && pathLength(leg) < 2500) {
+      const walked = leg ? pathLength(leg) : Infinity;
+      if (leg && walked < 2200 && walked < start.distance * 1.45 + 120) {
         append(line, leg);
-        cursor = { lat: hop.node.lat, lng: hop.node.lng };
-        notes.push(`${id}: short, bridged ${Math.round(hop.distance)}m`);
+        notes.push(`${id}: join ${Math.round(walked)}m`);
+      } else if (start.distance < 700) {
+        append(line, [start.node]);
+        notes.push(`${id}: chord ${Math.round(start.distance)}m`);
+      } else {
+        notes.push(`${id}: stopped, ${Math.round(start.distance)}m off the street`);
         continue;
       }
-      notes.push(`${id}: ${(meters / 1000).toFixed(2)} km (kept cursor)`);
+    }
+    cursor = { lat: start.node.lat, lng: start.node.lng };
+    const goals = nextGraph
+      ? meetingNodes(graph, nextGraph)
+      : [nearestNode(graph, anchor)?.node].filter(Boolean);
+    let best = null;
+    for (const goal of goals) {
+      const candidate = pathBetween(graph, start.node.k, goal.k, 3800);
+      if (!candidate || candidate.meters < 35) continue;
+      if (!best || candidate.meters < best.meters) best = { ...candidate, goal };
+    }
+    if (!best) {
+      notes.push(`${id}: no forward piece`);
       continue;
     }
-    append(line, path);
-    notes.push(`${id}: ${(meters / 1000).toFixed(2)} km`);
-    cursor = { lat: goal.lat, lng: goal.lng };
+    append(line, best.path);
+    cursor = { lat: best.goal.lat, lng: best.goal.lng };
+    notes.push(`${id}: ${(best.meters / 1000).toFixed(2)} km`);
   }
-  if (haversine(cursor, anchor) > 40) {
-    const back = await osrmLeg(cursor, anchor);
-    if (back && pathLength(back) < 2500) append(line, back);
-    else append(line, [anchor]);
+  if (haversine(cursor, anchor) > 40 && haversine(cursor, anchor) < 500) {
+    cursor = await snap(line, cursor, anchor, notes, "finish");
   }
+  if (haversine(cursor, anchor) <= 80) append(line, [anchor]);
+  else notes.push(`finish still ${Math.round(haversine(cursor, anchor))}m from Trg Republike`);
   return { line, notes, km: pathLength(line) / 1000 };
+}
+
+function trimSpikes(points) {
+  let current = points.slice();
+  let changed = true;
+  while (changed && current.length > 2) {
+    changed = false;
+    const next = [current[0]];
+    for (let i = 1; i < current.length - 1; i++) {
+      const ab = haversine(current[i - 1], current[i]);
+      const bc = haversine(current[i], current[i + 1]);
+      const ac = haversine(current[i - 1], current[i + 1]);
+      if (ab + bc > 140 && ac > 1 && ab + bc > ac * 2.4) {
+        changed = true;
+        continue;
+      }
+      next.push(current[i]);
+    }
+    next.push(current[current.length - 1]);
+    current = next;
+  }
+  return current;
 }
 
 function simplify(points, toleranceM) {
@@ -697,7 +746,7 @@ async function main() {
   ]) {
     console.log(`\nTracing ${id} ...`);
     const traced = await traceCourse(seq, graphs, anchor);
-    const simple = simplify(traced.line, 8);
+    const simple = simplify(trimSpikes(traced.line), 12);
     console.log(`${id}: ${(traced.km).toFixed(2)} km, ${traced.line.length} pts -> ${simple.length}`);
     for (const note of traced.notes) console.log(" ", note);
     courses[id] = {
@@ -745,15 +794,15 @@ async function main() {
       startFinish: "Trg Republike",
       source: "https://bgdmarathon.org/39-powerade-beogradski-maraton-2026/",
       approximation:
-        "Zvanični GPX nije objavljen. Linija je izvučena iz objavljenog spiska ulica preko OpenStreetMap geometrije, a rupe između deonica popunjava javni OSRM. Dužina zato nije tačno 42,195 km. Okrepne stanice za 2026. još nisu objavljene i ravnomerno su raspoređene. Deonica od 5 km je prvih 5 km maratonske linije — 2026. nema posebnu trku na 5 km (najkraća zvanična je 10K).",
+        "Zvanični GPX za 2026. nije objavljen (javni fajl na MarathonMap je trasa iz 2024, sa drugim startom). Linija prati spisak ulica sa bgdmarathon.org preko OpenStreetMap-a. Rupe kraće od nekoliko stotina metara spaja OSRM, ali samo ako taj spoj nije obilazak. Polumaraton i 10K izlaze na zvaničnu dužinu. Maraton je centarlinija ulica, oko 43,6 km umesto sertifikovanih 42,195 km, jer sertifikovana staza seče tangente a ne sredinu kolovoza. Okrepne stanice za 2026. još nisu objavljene i ravnomerno su raspoređene. Deonica od 5 km su prvih 5 km maratona — 2026. nema posebnu trku na 5 km.",
       generatedAt: new Date().toISOString(),
       measuredMeters: Object.fromEntries(Object.entries(courses).map(([id, c]) => [id, Math.round(c.measuredM)])),
-      officialMeters: { marathon: 42195, half: 21100, "10k": 10000, "5k": 5000 },
+      officialMeters: { marathon: 42195, half: 21097.5, "10k": 10000, "5k": 5000 },
     },
     courses: Object.values(courses).map((c) => ({
       id: c.id,
       name: c.name,
-      officialDistanceM: { marathon: 42195, half: 21100, "10k": 10000, "5k": 5000 }[c.id],
+      officialDistanceM: { marathon: 42195, half: 21097.5, "10k": 10000, "5k": 5000 }[c.id],
       measuredDistanceM: Math.round(c.measuredM),
       geojson: c.geojson,
     })),

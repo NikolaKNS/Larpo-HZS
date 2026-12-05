@@ -4,6 +4,7 @@ import { Modal, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { formatDistanceKm, formatDuration, formatPace, formatSpeedKmh, paceSecPerKm } from "../../../../shared/metrics";
 import { RaceMap, toMap } from "@/components/RaceMap";
 import { Banner, Button, Chip, Screen, Stat, Wordmark } from "@/components/ui";
+import { useOffline } from "@/data/offline";
 import { useAuth } from "@/state/auth";
 import { useRun } from "@/state/run";
 import { colors } from "@/theme";
@@ -19,6 +20,7 @@ const CATEGORIES = [
 export default function TrackScreen() {
   const { user } = useAuth();
   const run = useRun();
+  const offline = useOffline();
   const router = useRouter();
   const [badges, setBadges] = useState<{ name: string; description: string }[]>([]);
   const [savedId, setSavedId] = useState<string | null>(null);
@@ -42,6 +44,9 @@ export default function TrackScreen() {
         </View>
       </View>
       <Text style={styles.hello}>Zdravo, {user?.name.split(" ")[0]}</Text>
+      {offline ? (
+        <Banner text="Offline demo. API nije dostupan, pa su staza, trkači i rang učitani iz aplikacije." />
+      ) : null}
       {run.error ? <Banner text={run.error} tone="bad" /> : null}
       <Text style={styles.timer}>{formatDuration(run.movingMs / 1000)}</Text>
       <View style={styles.grid}>

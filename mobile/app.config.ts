@@ -35,6 +35,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ios: {
       supportsTablet: true,
       bundleIdentifier: "rs.larpo.app",
+      // iOS maps stay on Apple Maps. A Google key is never required for this build.
       infoPlist: {
         NSLocationWhenInUseUsageDescription:
           "Larpo koristi tvoju lokaciju da meri trku i da te vodi do staze.",
