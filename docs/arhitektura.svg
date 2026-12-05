@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="420" viewBox="0 0 920 420">
+  <rect width="920" height="420" fill="#0B0E14"/>
+  <text x="40" y="42" fill="#F5C451" font-family="sans-serif" font-size="20" font-weight="700">Larpo — arhitektura</text>
+  <g font-family="sans-serif" font-size="14" fill="#F4F6FB">
+    <rect x="40" y="80" width="200" height="90" rx="12" fill="#171B26" stroke="#F5C451"/>
+    <text x="58" y="118">Expo Go</text>
+    <text x="58" y="140" fill="#93A0B8">iOS i Android</text>
+    <rect x="320" y="70" width="240" height="200" rx="12" fill="#171B26" stroke="#6CB6FF"/>
+    <text x="338" y="100">Express API :4000</text>
+    <text x="338" y="128" fill="#93A0B8">trke, prijatelji, rang</text>
+    <text x="338" y="152" fill="#93A0B8">značke, staza, OSRM</text>
+    <text x="338" y="176" fill="#93A0B8">WebSocket /ws</text>
+    <text x="338" y="210" fill="#3DDC97">simulacija na 3 s</text>
+    <rect x="650" y="90" width="220" height="90" rx="12" fill="#171B26" stroke="#3DDC97"/>
+    <text x="668" y="128">PostgreSQL</text>
+    <text x="668" y="152" fill="#93A0B8">larpo</text>
+    <rect x="40" y="250" width="200" height="110" rx="12" fill="#171B26" stroke="#FF3B30"/>
+    <text x="58" y="290">Telefon</text>
+    <text x="58" y="314" fill="#93A0B8">GPS, pedometar</text>
+    <text x="58" y="336" fill="#93A0B8">ili demo 20×</text>
+    <rect x="320" y="300" width="240" height="70" rx="12" fill="#171B26" stroke="#93A0B8"/>
+    <text x="338" y="340">OSRM + Nominatim</text>
+    <path d="M240 125 H320" stroke="#F5C451" stroke-width="2"/>
+    <path d="M560 135 H650" stroke="#3DDC97" stroke-width="2"/>
+    <path d="M140 250 V170" stroke="#FF3B30" stroke-width="2"/>
+    <path d="M440 270 V300" stroke="#93A0B8" stroke-width="2"/>
+  </g>
+</svg>
