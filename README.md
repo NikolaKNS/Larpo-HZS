@@ -80,6 +80,8 @@ npm run dev
 
 ## Mobilna aplikacija
 
+Expo SDK 58 app in `mobile/` (Expo Router screens in `mobile/src/app/`). The UI is the Belgrade Marathon live tracker (login, Run / Leaderboard / Route, OSM maps, light/dark). It talks to this repo’s API — not an in-memory demo.
+
 ```bash
 cd mobile
 cp .env.example .env
@@ -87,15 +89,25 @@ npm install
 npx expo start
 ```
 
-U `.env` podesi adresu API-ja onako kako je telefon vidi:
+Web (same phone-frame UI):
 
-- iOS simulator: `http://localhost:4000`
+```bash
+npx expo start --web
+```
+
+In `mobile/.env` set `EXPO_PUBLIC_API_URL` to the API as the client sees it:
+
+- Expo web / iOS simulator: `http://localhost:4000`
 - Android emulator: `http://10.0.2.2:4000`
-- fizički telefon (isti Wi‑Fi): `http://<IP-računara>:4000`
+- physical phone (same Wi‑Fi): `http://<LAN-IP>:4000`
 
-Za USB Android može i `adb reverse tcp:4000 tcp:4000`, pa ostaje `localhost`.
+USB Android: `adb reverse tcp:4000 tcp:4000`, then `localhost` is fine.
 
-Otvori projekat u Expo Go (SDK 58).
+Run backend first (port **4000**). That needs PostgreSQL 16 (`docker compose up --build` from the repo root, or a local `larpo` database). CORS is open. Auth is **name + bib** (`POST /api/auth/login`); the user UUID is sent as `Authorization: Bearer` (stored in AsyncStorage). Demo: **Ana Petrović / 1042**. After login the Run tab starts a demo GPS trace and posts points to `/api/runs`. Leaderboard polls `/api/leaderboard`. Friends (from Account) use `/api/friends` and `ws://…/ws`.
+
+If the API is down, the app keeps the same UI and falls back to the bundled offline adapter (same routes, seeded runners) so login/run/leaderboard still work.
+
+Open in Expo Go (SDK 58) or the web preview.
 
 ## Demo nalog i snimak
 

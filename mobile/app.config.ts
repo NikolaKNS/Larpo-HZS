@@ -6,21 +6,31 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     "expo-router",
     "expo-status-bar",
     [
+      "expo-splash-screen",
+      {
+        image: "./assets/splash-icon.png",
+        resizeMode: "contain",
+        backgroundColor: "#15233B",
+      },
+    ],
+    [
       "expo-location",
       {
         locationWhenInUsePermission:
-          "Larpo koristi tvoju lokaciju da meri trku i da te vodi do staze.",
+          "Larpo uses your location to measure the race and place you on the Belgrade Marathon course.",
       },
     ],
     [
       "expo-sensors",
       {
-        motionPermission: "Larpo broji korake tokom trke.",
+        motionPermission: "Larpo counts steps during a run.",
       },
     ],
   ];
   if (mapsKey) {
     plugins.push(["react-native-maps", { androidGoogleMapsApiKey: mapsKey }]);
+  } else {
+    plugins.push("react-native-maps");
   }
 
   return {
@@ -31,15 +41,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     version: "1.0.0",
     orientation: "portrait",
     icon: "./assets/icon.png",
-    userInterfaceStyle: "dark",
+    userInterfaceStyle: "automatic",
     ios: {
       supportsTablet: true,
       bundleIdentifier: "rs.larpo.app",
-      // iOS maps stay on Apple Maps. A Google key is never required for this build.
       infoPlist: {
         NSLocationWhenInUseUsageDescription:
-          "Larpo koristi tvoju lokaciju da meri trku i da te vodi do staze.",
-        NSMotionUsageDescription: "Larpo broji korake tokom trke.",
+          "Larpo uses your location to measure the race and place you on the Belgrade Marathon course.",
+        NSMotionUsageDescription: "Larpo counts steps during a run.",
       },
     },
     android: {
@@ -47,14 +56,18 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       predictiveBackGestureEnabled: false,
       permissions: ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "ACTIVITY_RECOGNITION"],
       adaptiveIcon: {
-        backgroundColor: "#07080D",
+        backgroundColor: "#15233B",
         foregroundImage: "./assets/android-icon-foreground.png",
         backgroundImage: "./assets/android-icon-background.png",
         monochromeImage: "./assets/android-icon-monochrome.png",
       },
       ...(mapsKey ? { config: { googleMaps: { apiKey: mapsKey } } } : {}),
     },
-    web: { favicon: "./assets/favicon.png" },
+    web: {
+      bundler: "metro",
+      output: "single",
+      favicon: "./assets/favicon.png",
+    },
     plugins,
     experiments: { typedRoutes: false },
   };
