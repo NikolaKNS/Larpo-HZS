@@ -61,9 +61,10 @@
 
 ## Poseban kadar za proveru Apple Maps
 
-Za proveru koristi Mac sa Xcode-om i pokrenutim iOS Simulatorom. Iz direktorijuma `mobile` ukloni generisani `ios/build`, uradi čistu pripremu i pokreni aplikaciju.
+Za snimanje koristi Mac sa Xcode-om i pokrenutim iOS Simulatorom. Pokreni API prema uputstvu iz README-a. Iz direktorijuma `mobile` pripremi Expo direktorijum, ukloni generisani `ios/build` i pokreni čistu iOS verziju.
 
 ```bash
+mkdir -p "$HOME/.expo"
 rm -rf -- ios/build
 npx expo prebuild --clean --platform ios
 npx expo run:ios
