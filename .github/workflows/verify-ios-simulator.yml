@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   run-tab-screenshot:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 38
     env:
       CI: '1'
@@ -28,7 +28,7 @@ jobs:
       - name: Start an iPhone Simulator
         run: |
           xcodebuild -version
-          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key) | reverse[] | select(.key | contains("iOS")) | .value[] | select(.isAvailable and (.name == "iPhone 17 Pro"))][0].udid // empty')
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key) | reverse[] | select(.key | contains("iOS")) | .value[] | select(.isAvailable and (.name == "iPhone 18 Pro" or .name == "iPhone 17 Pro"))][0].udid // empty')
           test -n "$device"
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
