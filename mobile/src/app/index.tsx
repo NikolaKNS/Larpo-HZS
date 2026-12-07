@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
@@ -156,16 +156,18 @@ export default function AuthScreen() {
               <Text style={styles.subtitle}>Live race tracker</Text>
             </View>
 
-            <Link href="/spectator" asChild>
-              <Pressable style={({ pressed }) => [styles.spectatorLink, pressed && styles.spectatorLinkPressed]}>
-                <MaterialCommunityIcons name="map-marker-outline" size={23} color={colors.burgundy} />
-                <View style={styles.spectatorLabel}>
-                  <Text style={styles.spectatorTitle}>Friends &amp; family</Text>
-                  <Text style={styles.spectatorHint}>Track a runner</Text>
-                </View>
-                <MaterialCommunityIcons name="chevron-right" size={22} color={colors.burgundy} />
-              </Pressable>
-            </Link>
+            <Pressable
+              onPress={() => router.push('/spectator')}
+              accessibilityRole="link"
+              style={({ pressed }) => [styles.spectatorLink, pressed && styles.spectatorLinkPressed]}
+            >
+              <MaterialCommunityIcons name="map-marker-outline" size={23} color={colors.burgundy} />
+              <View style={styles.spectatorLabel}>
+                <Text style={styles.spectatorTitle}>Friends &amp; family</Text>
+                <Text style={styles.spectatorHint}>Track a runner</Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={22} color={colors.burgundy} />
+            </Pressable>
 
             <View style={styles.switcher}>
               <Pressable
