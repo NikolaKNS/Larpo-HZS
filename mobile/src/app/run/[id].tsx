@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RaceMap } from '@/components/RaceMap';
 import { START, type LatLng } from '@/constants/course';
+import { mapClipStyle } from '@/constants/maps';
 import { colors, fonts } from '@/constants/theme';
 import { usePalette } from '@/context/ThemeContext';
 import { api, type Run } from '@/lib/api';
@@ -89,7 +90,7 @@ const styles = StyleSheet.create({
   safe: { paddingTop: 8 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   backText: { ...fonts.bodySemi, fontSize: 16 },
-  map: { height: 280, borderRadius: 18, overflow: 'hidden' },
+  map: { height: 280, borderRadius: 18, ...mapClipStyle },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   stat: { width: '47%', borderRadius: 14, paddingVertical: 8 },
   statLabel: { ...fonts.bodyMedium, fontSize: 11, letterSpacing: 1.1, textTransform: 'uppercase' },

@@ -88,7 +88,7 @@ Nivo je `1 + floor(XP / 200)`. XP je 1 po 100 m, plus nagrada značke i izazova.
 | Deo | Izbor |
 | --- | --- |
 | Aplikacija | Expo SDK 58, React Native, TypeScript, Expo Router |
-| Mape | `react-native-maps`, u Expo Go |
+| Mape | `react-native-maps` — iOS Apple Maps (MapKit), Android OSM raster, web Leaflet OSM |
 | Google sloj | `react-native-maps-directions`, samo ako postoji ključ |
 | Rute | OSRM, URL iz `EXPO_PUBLIC_OSRM_URL` / `OSRM_URL` |
 | Senzori | `expo-location`, `expo-sensors` Pedometer |
@@ -198,6 +198,6 @@ Pretraga broja 7 i Marko na mapi.
 - Demo prijava nije bezbedna za produkciju.
 - Javni OSRM je demo servis. Za pravu trku treba sopstveni ili ograničen ruter. URL je podešiv.
 - Pedometar u simulatoru često ne radi. Demo režim tada sam broji korake. Prava trka traži dozvolu za kretanje.
-- Mape u Expo Go na Androidu koriste ključ ugrađen u Expo Go. Sopstveni ključ ulazi u build preko dodatka `react-native-maps`.
+- iOS koristi Apple Maps (MapKit). OSM raster pločice više ne prekrivaju MapKit, jer OSM često ne šalje tile-ove u native klijentu i mapa ostane prazna. Android i dalje crta OSM preko `UrlTile`. Sopstveni Google ključ ulazi samo u Android build, nikad kao `iosGoogleMapsApiKey`.
 - 3D prikaz je prelet kamere (nagib i kurs), ne three.js model. To radi u Expo Go bez dodatnog native modula.
 - Dužine staza su približne, kako je objašnjeno u odeljku 8.
