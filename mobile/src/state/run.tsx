@@ -1,6 +1,6 @@
 import { Pedometer } from "expo-sensors";
 import * as Location from "expo-location";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { haversineMeters, pathDistanceMeters, pointAlong, type LatLng } from "../../../shared/metrics";
 import { api, type Course, type Poi, type Run } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -19,10 +19,8 @@ type StopResult = {
 
 type RunValue = {
   phase: "idle" | "running" | "paused";
-  category: string;
-  setCategory: (value: string) => void;
   demo: boolean;
-  setDemo: (value: boolean) => void;
+  spectatorSharing: boolean;
   movingMs: number;
   distanceM: number;
   steps: number;
@@ -30,7 +28,8 @@ type RunValue = {
   points: TrackPoint[];
   error: string | null;
   routePack: { courses: Course[]; pois: Poi[]; note: string } | null;
-  start: () => Promise<void>;
+  start: (category: string, isDemo: boolean) => Promise<void>;
+  shareSpectatorLocation: (enabled: boolean) => Promise<void>;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
   stop: () => Promise<StopResult | null>;
@@ -40,9 +39,10 @@ const RunContext = createContext<RunValue | null>(null);
 
 export function RunProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const userId = user?.id;
   const [phase, setPhase] = useState<RunValue["phase"]>("idle");
-  const [category, setCategory] = useState("5k");
-  const [demo, setDemo] = useState(true);
+  const [demo, setDemo] = useState(false);
+  const [spectatorSharing, setSpectatorSharing] = useState(false);
   const [movingMs, setMovingMs] = useState(0);
   const [distanceM, setDistanceM] = useState(0);
   const [steps, setSteps] = useState(0);
@@ -63,6 +63,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const lastWall = useRef(Date.now());
   const lastPointAt = useRef(0);
   const lastFix = useRef(0);
+  const owner = useRef(userId);
   const watchRef = useRef<Location.LocationSubscription | null>(null);
   const pedoRef = useRef<{ remove: () => void } | null>(null);
   const flushing = useRef(false);
@@ -71,13 +72,11 @@ export function RunProvider({ children }: { children: ReactNode }) {
     phaseRef.current = phase;
   }, [phase]);
   useEffect(() => {
-    demoRef.current = demo;
-  }, [demo]);
-
-  useEffect(() => {
-    if (!user) return;
+    owner.current = userId;
+    if (!userId) return;
     api.route()
       .then((pack) => {
+        if (owner.current !== userId) return;
         const marathon = pack.courses.find((course) => course.id === "marathon");
         courseRef.current = (marathon?.geojson.coordinates ?? []).map(([lng, lat]) => ({ lat, lng }));
         setRoutePack({
@@ -86,23 +85,38 @@ export function RunProvider({ children }: { children: ReactNode }) {
           note: String(pack.meta.approximation ?? ""),
         });
       })
-      .catch(() => setError("Staza nije učitana. Proveri da li API radi."));
-  }, [user]);
+      .catch(() => {
+        if (owner.current === userId) setError("The course could not load. Check your connection.");
+      });
+    return () => {
+      owner.current = undefined;
+      stopSensors();
+      runIdRef.current = null;
+      phaseRef.current = "idle";
+      setPhase("idle");
+      setSpectatorSharing(false);
+      setError(null);
+      courseRef.current = [];
+      setRoutePack(null);
+      resetCounters();
+    };
+  }, [userId]);
 
-  function pushPoint(point: TrackPoint) {
+  const pushPoint = useCallback((point: TrackPoint) => {
     pointsRef.current = [...pointsRef.current, point];
     queueRef.current.push(point);
     setPoints(pointsRef.current);
-  }
+  }, []);
 
   async function flush() {
-    if (flushing.current || !runIdRef.current || queueRef.current.length === 0) return;
-    const batch = queueRef.current.splice(0, queueRef.current.length);
+    const id = runIdRef.current;
+    if (flushing.current || !id || !owner.current || queueRef.current.length === 0) return;
+    const batch = queueRef.current.splice(0, 400);
     flushing.current = true;
     try {
       const heading = batch[batch.length - 1]?.heading;
       await api.addPoints(
-        runIdRef.current,
+        id,
         batch.map((point) => ({
           lat: point.lat,
           lng: point.lng,
@@ -112,11 +126,11 @@ export function RunProvider({ children }: { children: ReactNode }) {
         Math.round(movingRef.current / 1000),
         heading,
       );
-      const last = batch[batch.length - 1];
-      await api.live({ lat: last.lat, lng: last.lng, speedMps: last.speedMps, heading: last.heading });
     } catch (err) {
-      queueRef.current.unshift(...batch);
-      setError(err instanceof Error ? err.message : "Tačke nisu sačuvane.");
+      if (id === runIdRef.current) {
+        queueRef.current.unshift(...batch);
+        setError(err instanceof Error ? err.message : "Location updates could not be saved.");
+      }
     } finally {
       flushing.current = false;
     }
@@ -162,20 +176,22 @@ export function RunProvider({ children }: { children: ReactNode }) {
       clearInterval(timer);
       clearInterval(sync);
     };
-  }, []);
+  }, [pushPoint]);
 
-  async function stopSensors() {
+  function stopSensors() {
     watchRef.current?.remove();
     watchRef.current = null;
     pedoRef.current?.remove();
     pedoRef.current = null;
   }
 
-  async function startSensors() {
-    watchRef.current = await Location.watchPositionAsync(
-      { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 2000, distanceInterval: 5 },
+  const startSensors = useCallback(async () => {
+    const id = runIdRef.current;
+    const watchingRun = () => runIdRef.current === id && phaseRef.current === "running";
+    const watch = await Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 2000 },
       (fix) => {
-        if (phaseRef.current !== "running") return;
+        if (!watchingRun()) return;
         const point = { lat: fix.coords.latitude, lng: fix.coords.longitude };
         const accuracy = fix.coords.accuracy ?? 0;
         if (accuracy > 40) return;
@@ -184,7 +200,12 @@ export function RunProvider({ children }: { children: ReactNode }) {
         if (previous) {
           const moved = haversineMeters(previous, point);
           const dt = (now - lastFix.current) / 1000;
-          if (moved < 4) return;
+          if (moved < 4) {
+            if (now - Date.parse(previous.recordedAt) >= 20_000) {
+              pushPoint({ lat: previous.lat, lng: previous.lng, recordedAt: new Date(fix.timestamp).toISOString() });
+            }
+            return;
+          }
           if (dt > 0 && moved / dt > 8) return;
           distanceRef.current += moved;
           setDistanceM(distanceRef.current);
@@ -195,17 +216,22 @@ export function RunProvider({ children }: { children: ReactNode }) {
         pushPoint({ ...point, speedMps: speed, recordedAt: new Date(fix.timestamp).toISOString() });
       },
     );
+    if (!watchingRun()) {
+      watch.remove();
+      return;
+    }
+    watchRef.current = watch;
     const available = await Pedometer.isAvailableAsync();
     if (!available) return;
     const permission = await Pedometer.requestPermissionsAsync();
-    if (permission.status !== "granted") return;
+    if (permission.status !== "granted" || !watchingRun()) return;
     const base = stepsRef.current;
     pedoRef.current = Pedometer.watchStepCount((update) => {
-      if (phaseRef.current !== "running") return;
+      if (!watchingRun()) return;
       stepsRef.current = base + update.steps;
       setSteps(Math.round(stepsRef.current));
     });
-  }
+  }, [pushPoint]);
 
   function resetCounters() {
     movingRef.current = 0;
@@ -214,6 +240,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
     pointsRef.current = [];
     queueRef.current = [];
     lastPointAt.current = 0;
+    lastFix.current = 0;
     setMovingMs(0);
     setDistanceM(0);
     setSteps(0);
@@ -224,10 +251,8 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const value = useMemo<RunValue>(
     () => ({
       phase,
-      category,
-      setCategory,
       demo,
-      setDemo,
+      spectatorSharing,
       movingMs,
       distanceM,
       steps,
@@ -235,31 +260,61 @@ export function RunProvider({ children }: { children: ReactNode }) {
       points,
       error,
       routePack,
-      async start() {
+      async start(category, isDemo) {
+        const current = owner.current;
+        if (!current || phaseRef.current === "running") return;
         setError(null);
         try {
-          if (!demoRef.current) {
+          if (!isDemo) {
             const permission = await Location.requestForegroundPermissionsAsync();
             if (permission.status !== "granted") {
-              throw new Error("Larpo nema dozvolu za lokaciju. Uključi je ili ostavi demo režim.");
+              throw new Error("Allow location access to record a GPS run.");
             }
           } else if (courseRef.current.length < 2) {
             throw new Error("Demo traži stazu sa servera. Sačekaj trenutak ili proveri API.");
           }
-          const created = await api.startRun(category, demoRef.current);
+          if (owner.current !== current) return;
+          const created = await api.startRun(category, isDemo);
+          if (owner.current !== current) return;
+          if (created.run.status === "paused") await api.resume(created.run.id);
+          if (owner.current !== current) return;
+          if (runIdRef.current !== created.run.id || !created.resumed) {
+            resetCounters();
+            movingRef.current = created.run.movingTimeS * 1000;
+            distanceRef.current = created.run.distanceM;
+            stepsRef.current = created.run.steps;
+            setMovingMs(movingRef.current);
+            setDistanceM(distanceRef.current);
+            setSteps(stepsRef.current);
+          }
           runIdRef.current = created.run.id;
-          if (!created.resumed) resetCounters();
+          demoRef.current = isDemo;
+          setDemo(isDemo);
+          setSpectatorSharing(Boolean(created.run.spectatorSharing));
           lastWall.current = Date.now();
           phaseRef.current = "running";
           setPhase("running");
-          if (!demoRef.current) await startSensors();
+          if (!isDemo) await startSensors();
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Trka nije pokrenuta.");
+          if (owner.current === current) setError(err instanceof Error ? err.message : "The run could not start.");
+        }
+      },
+      async shareSpectatorLocation(enabled) {
+        const id = runIdRef.current;
+        if (!id || demoRef.current || phaseRef.current !== "running") return;
+        setError(null);
+        try {
+          const { run } = await api.shareSpectatorLocation(id, enabled);
+          if (runIdRef.current === id) setSpectatorSharing(run.spectatorSharing);
+        } catch (err) {
+          if (runIdRef.current === id) {
+            setError(err instanceof Error ? err.message : "Live sharing could not be updated.");
+          }
         }
       },
       async pause() {
         if (!runIdRef.current) return;
-        await stopSensors();
+        stopSensors();
         phaseRef.current = "paused";
         setPhase("paused");
         await api.pause(runIdRef.current);
@@ -276,16 +331,32 @@ export function RunProvider({ children }: { children: ReactNode }) {
       async stop() {
         const id = runIdRef.current;
         if (!id) return null;
-        phaseRef.current = "idle";
-        setPhase("idle");
-        await stopSensors();
-        await flush();
-        const result = await api.stop(id, Math.round(movingRef.current / 1000), Math.round(stepsRef.current));
-        runIdRef.current = null;
-        return result;
+        const previousPhase = phaseRef.current;
+        phaseRef.current = "paused";
+        setError(null);
+        try {
+          await flush();
+          if (runIdRef.current !== id) return null;
+          const result = await api.stop(id, Math.round(movingRef.current / 1000), Math.round(stepsRef.current));
+          if (runIdRef.current === id) {
+            stopSensors();
+            runIdRef.current = null;
+            phaseRef.current = "idle";
+            setPhase("idle");
+            setSpectatorSharing(false);
+          }
+          return result;
+        } catch (err) {
+          if (runIdRef.current === id) {
+            lastWall.current = Date.now();
+            phaseRef.current = previousPhase;
+            setError(err instanceof Error ? err.message : "The run could not stop.");
+          }
+          return null;
+        }
       },
     }),
-    [phase, category, demo, movingMs, distanceM, steps, speedMps, points, error, routePack],
+    [phase, demo, spectatorSharing, movingMs, distanceM, steps, speedMps, points, error, routePack, startSensors],
   );
 
   return <RunContext.Provider value={value}>{children}</RunContext.Provider>;

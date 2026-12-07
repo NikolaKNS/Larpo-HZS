@@ -1,38 +1,49 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatDistanceKm, formatDuration, formatPace } from '../../../shared/metrics';
+import { formatRunTitle } from '@/constants/runs';
 import { colors, fonts } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
 import { usePalette } from '@/context/ThemeContext';
 import { api, type Run } from '@/lib/api';
-
-const NAMES: Record<string, string> = {
-  '5k': '5K',
-  '10k': '10K',
-  half: 'Half marathon',
-  marathon: 'Marathon',
-  custom: 'Custom',
-};
 
 export default function HistoryScreen() {
   const router = useRouter();
   const ui = usePalette();
+  const { ready, user } = useAuth();
+  const userId = user?.id;
   const [runs, setRuns] = useState<Run[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
+      if (!ready || !userId) return;
+      let focused = true;
       setLoading(true);
+      setError(null);
       api
         .runs()
-        .then((result) => setRuns(result.runs))
-        .catch((err) => setError(err instanceof Error ? err.message : 'History failed to load.'))
-        .finally(() => setLoading(false));
-    }, []),
+        .then((result) => {
+          if (focused) setRuns(result.runs);
+        })
+        .catch((err) => {
+          if (focused) setError(err instanceof Error ? err.message : 'History failed to load.');
+        })
+        .finally(() => {
+          if (focused) setLoading(false);
+        });
+      return () => {
+        focused = false;
+      };
+    }, [ready, userId]),
   );
+
+  if (!ready) return null;
+  if (!userId) return <Redirect href="/" />;
 
   return (
     <View style={[styles.root, { backgroundColor: ui.bg }]}>
@@ -42,7 +53,7 @@ export default function HistoryScreen() {
         </Pressable>
         <Text style={styles.kicker}>API</Text>
         <Text style={[styles.title, { color: ui.text }]}>History</Text>
-        <ScrollView contentContainerStyle={styles.list}>
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
           {loading ? <Text style={[styles.meta, { color: ui.muted }]}>Loading…</Text> : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {runs.map((run) => (
@@ -50,9 +61,10 @@ export default function HistoryScreen() {
               key={run.id}
               style={[styles.card, { backgroundColor: ui.surface, borderColor: ui.line }]}
               onPress={() => router.push(`/run/${run.id}`)}
+              accessibilityRole="button"
             >
               <Text style={[styles.name, { color: ui.text }]}>
-                {NAMES[run.category] ?? run.category}
+                {formatRunTitle(run)}
                 {run.isDemo ? ' · demo' : ''}
               </Text>
               <Text style={[styles.meta, { color: ui.muted }]}>
@@ -83,6 +95,7 @@ const styles = StyleSheet.create({
     color: colors.burgundy,
   },
   title: { ...fonts.display, fontSize: 40, marginTop: 2 },
+  scroll: { flex: 1 },
   list: { paddingTop: 20, paddingBottom: 36 },
   card: { borderRadius: 16, padding: 16, marginBottom: 10, borderWidth: 1 },
   name: { ...fonts.bodySemi, fontSize: 16 },

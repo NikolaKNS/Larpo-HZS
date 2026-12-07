@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BibAvatar } from '@/components/BibAvatar';
@@ -21,15 +21,16 @@ const webScrim = Platform.OS === 'web'
   ? ({
       backdropFilter: 'blur(8px)',
       WebkitBackdropFilter: 'blur(8px)',
-    } as const)
+    } as unknown as ViewStyle)
   : null;
 
 export function TopHud() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const { runner, logout } = useAuth();
   const { elapsedSec } = useRace();
-  const pulse = useRef(new Animated.Value(1)).current;
+  const [pulse] = useState(() => new Animated.Value(1));
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -44,7 +45,8 @@ export function TopHud() {
   }, [pulse]);
 
   const bibTop = insets.top + 8;
-  const bibCenterX = BIB_LEFT + BIB_SIZE / 2;
+  const bibLeft = insets.left + BIB_LEFT;
+  const bibCenterX = bibLeft + BIB_SIZE / 2;
   const bibCenterY = bibTop + BIB_SIZE / 2;
 
   const closeMenu = () => setMenuOpen(false);
@@ -68,7 +70,14 @@ export function TopHud() {
 
   return (
     <View style={styles.hudRoot} pointerEvents="box-none">
-      <View style={[styles.topRow, { paddingTop: bibTop }]} pointerEvents="box-none">
+      <View
+        style={[
+          styles.topRow,
+          { paddingTop: bibTop, paddingLeft: bibLeft, paddingRight: insets.right + BIB_LEFT },
+          width > height && styles.topRowLandscape,
+        ]}
+        pointerEvents="box-none"
+      >
         <View style={styles.bibSlot} pointerEvents="none" />
 
         <View style={styles.timerWrap}>
@@ -132,7 +141,7 @@ export function TopHud() {
         onPress={toggleMenu}
         accessibilityRole="button"
         accessibilityLabel={`Bib ${runner?.bib ?? '69'}, open menu`}
-        style={[styles.bibHit, { top: bibTop, left: BIB_LEFT }]}
+        style={[styles.bibHit, { top: bibTop, left: bibLeft }]}
       >
         <BibAvatar bib={runner?.bib ?? '69'} avatar={runner?.avatar} size={BIB_SIZE} />
       </Pressable>
@@ -145,44 +154,52 @@ function HudStat({
   value,
   unit,
   accessibilityLabel,
+  compact,
 }: {
   label: string;
   value: string;
   unit: string;
   accessibilityLabel: string;
+  compact: boolean;
 }) {
   return (
     <View style={styles.statCol} accessible accessibilityLabel={accessibilityLabel}>
       <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statValue}>{value}</Text>
+      <Text style={[styles.statValue, compact && styles.statValueCompact]}>{value}</Text>
       <Text style={styles.statUnit}>{unit}</Text>
     </View>
   );
 }
 
-export function StatsBar({ onRecenter }: { onRecenter: () => void }) {
+export function StatsBar({ onRecenter, compact = false }: { onRecenter: () => void; compact?: boolean }) {
   const { paceSec, distanceKm } = useRace();
   const pace = formatPace(paceSec);
   const distance = distanceKm.toFixed(1);
 
   return (
-    <View style={styles.bottomWrap} pointerEvents="box-none">
-      <Pressable onPress={onRecenter} style={styles.recenter} accessibilityLabel="Recenter map">
+    <View style={[styles.bottomWrap, compact && styles.bottomWrapCompact]} pointerEvents="box-none">
+      <Pressable
+        onPress={onRecenter}
+        style={[styles.recenter, compact && styles.recenterCompact]}
+        accessibilityLabel="Recenter map"
+      >
         <MaterialCommunityIcons name="target" size={22} color={colors.navy} />
       </Pressable>
 
-      <View style={styles.statsRow} pointerEvents="none">
+      <View style={[styles.statsRow, compact && styles.statsRowCompact]} pointerEvents="none">
         <HudStat
           label="PACE"
           value={pace}
           unit="/km"
           accessibilityLabel={`Pace ${pace} per kilometer`}
+          compact={compact}
         />
         <HudStat
           label="DISTANCE"
           value={distance}
           unit="km"
           accessibilityLabel={`Distance ${distance} kilometers`}
+          compact={compact}
         />
       </View>
     </View>
@@ -198,10 +215,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
     gap: 10,
     zIndex: 1,
   },
+  topRowLandscape: { maxWidth: 420 },
   bibSlot: {
     width: BIB_SIZE,
     height: BIB_SIZE,
@@ -247,6 +264,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 8,
   },
+  bottomWrapCompact: { flexDirection: 'row-reverse', alignItems: 'flex-end', gap: 12, paddingHorizontal: 0 },
   recenter: {
     alignSelf: 'flex-end',
     width: 44,
@@ -264,11 +282,13 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
   },
+  recenterCompact: { marginBottom: 0 },
   statsRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
   },
+  statsRowCompact: { gap: 14 },
   statCol: {
     alignItems: 'center',
     gap: 2,
@@ -297,6 +317,7 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 6,
   },
+  statValueCompact: { fontSize: 30, lineHeight: 34 },
   statUnit: {
     ...fonts.timer,
     fontSize: 13,

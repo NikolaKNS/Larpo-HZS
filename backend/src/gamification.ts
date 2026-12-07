@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { levelForXp } from "../../shared/metrics.ts";
 
 export const BADGES = [
@@ -111,7 +111,7 @@ export async function seedBadges(pool: Pool): Promise<void> {
   }
 }
 
-async function ensureChallenges(pool: Pool, week: { start: string; end: string }) {
+async function ensureChallenges(pool: PoolClient, week: { start: string; end: string }) {
   for (const template of CHALLENGE_TEMPLATES) {
     const code = `rolling_${template.suffix}`;
     await pool.query(
@@ -167,6 +167,23 @@ function earnedBadgeCodes(runs: CompletedRun[], friendCount: number): Map<string
 }
 
 export async function syncGamification(pool: Pool, userId: string) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const rewards = await syncGamificationInTransaction(client, userId);
+    await client.query("COMMIT");
+    return rewards;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function syncGamificationInTransaction(pool: PoolClient, userId: string) {
+  // Serialize recalculation for the same runner so concurrent edits cannot overwrite fresh totals.
+  await pool.query("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE", [userId]);
   const week = recentWindow();
   await ensureChallenges(pool, week);
 

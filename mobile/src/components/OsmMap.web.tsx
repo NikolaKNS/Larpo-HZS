@@ -1,5 +1,5 @@
 import L from 'leaflet';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { StyleSheet, View } from 'react-native';
 
@@ -7,9 +7,10 @@ import {
   OSM_ATTRIBUTION,
   OSM_TILE_MAX_ZOOM,
   OSM_TILE_URL,
-  mapStroke,
 } from '@/constants/osm';
 import type { LatLng } from '@/constants/course';
+import { selectMapLabels } from '@/constants/mapLabels';
+import { mapStroke } from '@/constants/maps';
 import { colors, systemFontStack } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 
@@ -89,13 +90,6 @@ function ensureLeafletCss() {
     }
     .osm-label--finish {
       border-color: ${colors.red};
-    }
-    .osm-turn {
-      width: 12px;
-      height: 12px;
-      border-radius: 6px;
-      background: ${colors.burgundy};
-      border: 2px solid ${colors.cream};
     }
     .osm-runner {
       width: 26px;
@@ -197,13 +191,33 @@ function MapSync({
   return null;
 }
 
-export function runnerMarker(position: LatLng): OsmMarker {
+function runnerMarker(position: LatLng): OsmMarker {
   return {
     id: 'runner',
     coordinate: position,
     html: '<div class="osm-runner"><span></span></div>',
     size: [26, 26],
   };
+}
+
+function MapMarkers({ markers, position }: { markers: OsmMarker[]; position: LatLng }) {
+  const map = useMap();
+  const [zoom, setZoom] = useState(() => map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+  const labels = selectMapLabels(
+    markers,
+    zoom >= 15 ? (coordinate) => map.project([coordinate.latitude, coordinate.longitude], zoom) : undefined,
+    position,
+  );
+
+  return [...labels, runnerMarker(position)].map((marker) => (
+    <Marker
+      key={marker.id}
+      position={[marker.coordinate.latitude, marker.coordinate.longitude]}
+      icon={htmlIcon(marker.html, marker.size, marker.anchor)}
+      zIndexOffset={marker.id === 'runner' ? 1000 : 0}
+    />
+  ));
 }
 
 export function OsmMap({
@@ -219,7 +233,6 @@ export function OsmMap({
   ensureLeafletCss();
   const { scheme } = useTheme();
   const stroke = mapStroke(scheme, variant);
-  const allMarkers = [...markers, runnerMarker(position)];
 
   return (
     <View style={styles.fill}>
@@ -261,14 +274,7 @@ export function OsmMap({
               }}
             />
           ) : null}
-          {allMarkers.map((marker) => (
-            <Marker
-              key={marker.id}
-              position={[marker.coordinate.latitude, marker.coordinate.longitude]}
-              icon={htmlIcon(marker.html, marker.size, marker.anchor)}
-              zIndexOffset={marker.id === 'runner' ? 1000 : 0}
-            />
-          ))}
+          <MapMarkers markers={markers} position={position} />
         </MapContainer>
       </div>
     </View>

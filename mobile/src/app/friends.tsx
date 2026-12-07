@@ -4,11 +4,13 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, fonts } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
 import { usePalette } from '@/context/ThemeContext';
 import { api, apiUrl, type LivePosition, type User } from '@/lib/api';
 
 export default function FriendsScreen() {
   const router = useRouter();
+  const { localDemo } = useAuth();
   const ui = usePalette();
   const [bib, setBib] = useState('');
   const [name, setName] = useState('');
@@ -32,17 +34,19 @@ export default function FriendsScreen() {
       const poll = setInterval(() => refresh().catch(() => undefined), 4000);
       const socketBase = apiUrl.replace(/^http/, 'ws');
       let socket: WebSocket | null = null;
-      try {
-        socket = new WebSocket(`${socketBase}/ws`);
-        socket.onmessage = () => refresh().catch(() => undefined);
-      } catch {
-        socket = null;
+      if (!localDemo) {
+        try {
+          socket = new WebSocket(`${socketBase}/ws`);
+          socket.onmessage = () => refresh().catch(() => undefined);
+        } catch {
+          socket = null;
+        }
       }
       return () => {
         clearInterval(poll);
         socket?.close();
       };
-    }, [refresh]),
+    }, [localDemo, refresh]),
   );
 
   async function search() {

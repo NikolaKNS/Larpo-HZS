@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from "react";
 import {
   levelForXp,
   paceSecPerKm,
@@ -10,6 +9,7 @@ import {
   type LatLng,
 } from "../../../shared/metrics";
 import routePack from "../../../shared/route.json";
+import { normalizeRunTitle, RUN_TITLE_LIMIT } from "../../../shared/runs";
 import type { Badge, BoardRow, Challenge, LivePosition, Poi, Run, User } from "@/lib/api";
 
 type CourseFile = {
@@ -33,30 +33,6 @@ const file = routePack as unknown as {
     description: string;
   }[];
 };
-
-const listeners = new Set<() => void>();
-let offline = false;
-
-export function isOffline() {
-  return offline;
-}
-
-export function useOffline() {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    isOffline,
-    isOffline,
-  );
-}
-
-export function latchOffline() {
-  if (offline) return;
-  offline = true;
-  for (const listener of listeners) listener();
-}
 
 function lineOf(id: string): LatLng[] {
   const course = file.courses.find((item) => item.id === id);
@@ -180,6 +156,7 @@ for (const person of SEED) {
     runs.push({
       id: `offline-${person.bib}-${plan.daysAgo}`,
       userId,
+      title: null,
       status: "completed",
       category: plan.category,
       startedAt,
@@ -190,6 +167,7 @@ for (const person of SEED) {
       avgPaceSecPerKm: plan.pace,
       avgSpeedMps: speedMps(distanceM, movingTimeS),
       isDemo: false,
+      spectatorSharing: false,
       points: points.map((point, seq) => ({ ...point, seq })),
     });
   }
@@ -254,10 +232,6 @@ function publicRun(run: StoredRun): Run {
   return rest;
 }
 
-function sessionUser(token: string | null): User {
-  return users.get(token ?? "") ?? users.get(idFor("1042"))!;
-}
-
 function livePositions(): LivePosition[] {
   const course = lineOf("marathon");
   const length = Math.max(1, pathDistanceMeters(course));
@@ -299,34 +273,11 @@ function challengesFor(userId: string): Challenge[] {
   }));
 }
 
-export function offlineRequest<T>(path: string, init: RequestInit = {}, token: string | null = null): T {
+export function offlineRequest<T>(path: string, init: RequestInit = {}): T {
   const url = new URL(path, "http://offline.local");
   const method = (init.method ?? "GET").toUpperCase();
   const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
-  const me = sessionUser(token);
-
-  if (url.pathname === "/api/auth/login" && method === "POST") {
-    const name = String(body.name ?? "").trim();
-    const bib = String(body.bibNumber ?? "").trim();
-    const existing = [...users.values()].find((user) => user.bibNumber === bib);
-    if (existing) {
-      if (existing.name.toLocaleLowerCase("sr") !== name.toLocaleLowerCase("sr")) {
-        throw Object.assign(new Error("Ovaj startni broj je već registrovan na drugo ime."), { status: 409 });
-      }
-      return { user: existing } as T;
-    }
-    const created: User = {
-      id: idFor(bib || "1"),
-      name,
-      bibNumber: bib,
-      xp: 0,
-      level: 1,
-      totalDistanceM: 0,
-      isSimulated: false,
-    };
-    users.set(created.id, created);
-    return { user: created } as T;
-  }
+  const me = users.get(idFor("1042"))!;
 
   if (url.pathname === "/api/me") return { user: me } as T;
 
@@ -373,6 +324,7 @@ export function offlineRequest<T>(path: string, init: RequestInit = {}, token: s
     const created: StoredRun = {
       id: `offline-live-${Date.now()}`,
       userId: me.id,
+      title: null,
       status: "active",
       category: (String(body.category ?? "custom") as Run["category"]),
       startedAt: new Date().toISOString(),
@@ -383,6 +335,7 @@ export function offlineRequest<T>(path: string, init: RequestInit = {}, token: s
       avgPaceSecPerKm: null,
       avgSpeedMps: null,
       isDemo: Boolean(body.isDemo),
+      spectatorSharing: false,
       points: [],
     };
     runs.push(created);
@@ -395,10 +348,27 @@ export function offlineRequest<T>(path: string, init: RequestInit = {}, token: s
 
   const runMatch = url.pathname.match(/^\/api\/runs\/([^/]+)(?:\/(points|pause|resume|stop))?$/);
   if (runMatch) {
-    const run = runs.find((item) => item.id === decodeURIComponent(runMatch[1]) && item.userId === me.id);
+    const index = runs.findIndex((item) => item.id === decodeURIComponent(runMatch[1]) && item.userId === me.id);
+    const run = runs[index];
     if (!run) throw Object.assign(new Error("Trka nije pronađena."), { status: 404 });
     const action = runMatch[2];
     if (!action && method === "GET") return { run: publicRun(run), points: run.points } as T;
+    if (!action && method === "PATCH") {
+      const title = normalizeRunTitle(body.title);
+      if (title === undefined) {
+        throw Object.assign(new Error(`Enter a run title up to ${RUN_TITLE_LIMIT} characters long.`), { status: 400 });
+      }
+      run.title = title;
+      return { run: publicRun(run) } as T;
+    }
+    if (!action && method === "DELETE") {
+      if (run.status !== "completed") {
+        throw Object.assign(new Error("Stop this run before deleting it."), { status: 409 });
+      }
+      runs.splice(index, 1);
+      refreshUser(me.id);
+      return undefined as T;
+    }
     if (action === "points") {
       const incoming = Array.isArray(body.points) ? body.points : [];
       for (const point of incoming as { lat: number; lng: number }[]) {

@@ -12,6 +12,7 @@ export type UserRow = {
 export type RunRow = {
   id: string;
   user_id: string;
+  title: string | null;
   status: "active" | "paused" | "completed";
   category: "5k" | "10k" | "half" | "marathon" | "custom";
   started_at: Date | string;
@@ -22,6 +23,7 @@ export type RunRow = {
   avg_pace_sec_per_km: number | null;
   avg_speed_mps: number | null;
   is_demo: boolean;
+  spectator_sharing_since: Date | string | null;
 };
 
 declare global {
@@ -50,6 +52,7 @@ export function runJson(run: RunRow) {
   return {
     id: run.id,
     userId: run.user_id,
+    title: run.title,
     status: run.status,
     category: run.category,
     startedAt: run.started_at,
@@ -60,5 +63,6 @@ export function runJson(run: RunRow) {
     avgPaceSecPerKm: run.avg_pace_sec_per_km,
     avgSpeedMps: run.avg_speed_mps,
     isDemo: run.is_demo,
+    spectatorSharing: run.spectator_sharing_since != null,
   };
 }

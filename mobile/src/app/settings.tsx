@@ -1,6 +1,5 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useRef } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { fonts } from '@/constants/theme';
@@ -10,26 +9,26 @@ import { apiUrl } from '@/lib/api';
 
 const ROWS = [
   { label: 'Units', value: 'Kilometers' },
-  { label: 'Tracking', value: 'Demo run → Larpo API' },
   { label: 'Map', value: Platform.OS === 'ios' ? 'Apple Maps' : 'OpenStreetMap' },
   { label: 'API', value: apiUrl.replace(/^https?:\/\//, '') },
 ];
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { runner, logout } = useAuth();
+  const { ready, runner, localDemo, logout } = useAuth();
   const { scheme, setScheme } = useTheme();
   const ui = usePalette();
-  const lastRunner = useRef(runner);
-  if (runner) lastRunner.current = runner;
-  const profile = runner ?? lastRunner.current;
-
-  if (!profile) return <Redirect href="/" />;
+  if (!ready) return null;
+  if (!runner) return <Redirect href="/" />;
 
   return (
-    <View style={[styles.root, { backgroundColor: ui.bg }]}>
-      <SafeAreaView style={styles.safe}>
-        <Pressable onPress={() => router.back()} style={styles.back} accessibilityRole="button">
+    <SafeAreaView style={[styles.root, { backgroundColor: ui.bg }]}>
+      <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+        <Pressable
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/run'))}
+          style={styles.back}
+          accessibilityRole="button"
+        >
           <Text style={[styles.backText, { color: ui.text }]}>Back</Text>
         </Pressable>
 
@@ -67,7 +66,7 @@ export default function SettingsScreen() {
               })}
             </View>
           </View>
-          {ROWS.map((row) => (
+          {[{ label: 'Tracking', value: localDemo ? 'Local demo' : 'GPS' }, ...ROWS].map((row) => (
             <View key={row.label} style={[styles.row, { borderBottomColor: ui.line }]}>
               <Text style={[styles.rowLabel, { color: ui.text }]}>{row.label}</Text>
               <Text style={[styles.rowValue, { color: ui.muted }]}>{row.value}</Text>
@@ -75,24 +74,33 @@ export default function SettingsScreen() {
           ))}
         </View>
 
-        <Pressable
-          onPress={() => {
-            logout();
-            router.replace('/');
-          }}
-          style={styles.logout}
-          accessibilityRole="button"
-        >
-          <Text style={styles.logoutText}>Log out</Text>
-        </Pressable>
-      </SafeAreaView>
-    </View>
+        <View style={styles.actions}>
+          <Pressable
+            onPress={() => router.push('/feedback')}
+            style={[styles.feedback, { backgroundColor: ui.surface, borderColor: ui.line }]}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.feedbackText, { color: ui.text }]}>Send feedback</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              void logout();
+              router.replace('/');
+            }}
+            style={styles.logout}
+            accessibilityRole="button"
+          >
+            <Text style={styles.logoutText}>Log out</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  safe: { flex: 1, paddingHorizontal: 22, paddingTop: 8 },
+  content: { width: '100%', maxWidth: 600, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 8, paddingBottom: 20 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   backText: { ...fonts.bodySemi, fontSize: 16 },
   kicker: {
@@ -113,13 +121,14 @@ const styles = StyleSheet.create({
     minHeight: 56,
     paddingHorizontal: 16,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   rowLabel: { ...fonts.bodySemi, fontSize: 16 },
-  rowValue: { ...fonts.body, fontSize: 15 },
+  rowValue: { ...fonts.body, fontSize: 15, flexShrink: 1 },
   segment: {
     flexDirection: 'row',
     borderRadius: 10,
@@ -128,7 +137,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   segmentBtn: {
-    minHeight: 32,
+    minHeight: 44,
     minWidth: 64,
     paddingHorizontal: 12,
     borderRadius: 8,
@@ -136,8 +145,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   segmentText: { ...fonts.bodySemi, fontSize: 13 },
+  actions: { marginTop: 20, gap: 10 },
+  feedback: {
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  feedbackText: { ...fonts.bodySemi, fontSize: 16 },
   logout: {
-    marginTop: 24,
     minHeight: 52,
     borderRadius: 14,
     backgroundColor: '#8E1C32',
