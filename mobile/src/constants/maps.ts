@@ -1,10 +1,5 @@
 import { Platform, type ViewStyle } from 'react-native';
-import { PROVIDER_GOOGLE, type MapViewProps } from 'react-native-maps';
-
-import type { ColorSchemeName } from '@/constants/theme';
-
-/** iOS always uses MapKit. OSM raster tiles stay on Android (and web). */
-export const usesAppleMaps = Platform.OS === 'ios';
+import { colors } from '@/constants/theme';
 
 export const mapFillStyle: ViewStyle = {
   width: '100%',
@@ -18,16 +13,15 @@ export const mapFillStyle: ViewStyle = {
 export const mapClipStyle: ViewStyle =
   Platform.OS === 'ios' ? { overflow: 'visible' } : { overflow: 'hidden' };
 
-export function nativeMapViewProps(scheme: ColorSchemeName): Partial<MapViewProps> {
-  if (usesAppleMaps) {
+export function mapStroke(scheme: 'light' | 'dark', variant: 'live' | 'course') {
+  if (scheme === 'light') {
     return {
-      mapType: 'standard',
-      userInterfaceStyle: scheme,
-      loadingEnabled: true,
+      route: variant === 'course' ? 'rgba(21,35,59,0.45)' : colors.navy,
+      traveled: variant === 'course' ? colors.navy : colors.burgundy,
     };
   }
   return {
-    provider: PROVIDER_GOOGLE,
-    mapType: 'none',
+    route: variant === 'course' ? 'rgba(247,248,251,0.5)' : colors.cream,
+    traveled: variant === 'course' ? colors.cream : colors.burgundy,
   };
 }

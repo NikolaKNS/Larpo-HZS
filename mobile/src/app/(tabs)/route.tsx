@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RouteMap } from '@/components/RouteMap';
@@ -8,13 +8,21 @@ import { useRace } from '@/context/RaceContext';
 
 export default function RouteScreen() {
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const ui = usePalette();
   const { fullPosition, fullTraveled, fullRoute, remainingKm, totalKm, distanceKm } = useRace();
+  const landscape = width > height;
 
   return (
     <View style={[styles.root, { backgroundColor: ui.bg }]}>
       <RouteMap position={fullPosition} traveled={fullTraveled} route={fullRoute} />
-      <View style={[styles.card, { top: insets.top + 12, backgroundColor: ui.surface }]}>
+      <View
+        style={[
+          styles.card,
+          { top: insets.top + 12, left: insets.left + 16, backgroundColor: ui.surface },
+          landscape ? styles.cardLandscape : { right: insets.right + 16 },
+        ]}
+      >
         <Text style={styles.kicker}>OFFICIAL COURSE</Text>
         <Text style={[styles.title, { color: ui.text }]}>Belgrade Marathon</Text>
         <Text style={[styles.body, { color: ui.muted }]}>
@@ -38,8 +46,6 @@ const styles = StyleSheet.create({
   },
   card: {
     position: 'absolute',
-    left: 16,
-    right: 16,
     borderRadius: 18,
     padding: 16,
     shadowColor: colors.navy,
@@ -48,6 +54,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 4,
   },
+  cardLandscape: { width: '44%', maxWidth: 330, padding: 12 },
   kicker: {
     ...fonts.bodyMedium,
     fontSize: 11,

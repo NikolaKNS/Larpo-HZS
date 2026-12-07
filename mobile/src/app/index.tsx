@@ -1,5 +1,6 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
@@ -24,8 +25,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import GradientWaves from '@/components/GradientWaves';
 import { MarathonLogo } from '@/components/MarathonLogo';
 import { colors, fonts } from '@/constants/theme';
-import { DEMO_LOGIN, useAuth, type RaceDistance } from '@/context/AuthContext';
-import { apiUrl } from '@/lib/api';
+import { useAuth, type RaceDistance } from '@/context/AuthContext';
 
 const DISTANCES: RaceDistance[] = ['42K', '21K', '10K'];
 const WAVE_HEIGHT = 250;
@@ -84,10 +84,11 @@ function AccordionSlot({
 
 export default function AuthScreen() {
   const router = useRouter();
-  const { ready, runner, draft, login, register } = useAuth();
+  const { ready, runner, draft, login, register, startDemo } = useAuth();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [name, setName] = useState('');
   const [bib, setBib] = useState('');
+  const [password, setPassword] = useState('');
   const [distance, setDistance] = useState<RaceDistance>('42K');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -95,7 +96,7 @@ export default function AuthScreen() {
   const signup = useSharedValue(0);
 
   useEffect(() => {
-    signup.value = withTiming(isSignup ? 1 : 0, MOTION);
+    signup.set(withTiming(isSignup ? 1 : 0, MOTION));
   }, [isSignup, signup]);
 
   useEffect(() => {
@@ -111,31 +112,32 @@ export default function AuthScreen() {
 
   const switchMode = (next: 'login' | 'signup') => {
     setMode(next);
+    setPassword('');
     setError('');
   };
 
   const submitLogin = async () => {
     setBusy(true);
     setError('');
-    const message = await login(name, bib);
+    const message = await login(name, bib, password);
     setBusy(false);
     if (message) setError(message);
+    else setPassword('');
   };
 
   const submitSignup = async () => {
     setBusy(true);
     setError('');
-    const message = await register({ name, bib, distance });
+    const message = await register({ name, bib, distance }, password);
     setBusy(false);
     if (message) setError(message);
+    else setPassword('');
   };
 
   const fillDemo = async () => {
-    setName(DEMO_LOGIN.name);
-    setBib(DEMO_LOGIN.bib);
     setBusy(true);
     setError('');
-    const message = await login(DEMO_LOGIN.name, DEMO_LOGIN.bib, '42K');
+    const message = await startDemo();
     setBusy(false);
     if (message) setError(message);
   };
@@ -153,6 +155,17 @@ export default function AuthScreen() {
               <MarathonLogo width={220} variant="dark" />
               <Text style={styles.subtitle}>Live race tracker</Text>
             </View>
+
+            <Link href="/spectator" asChild>
+              <Pressable style={({ pressed }) => [styles.spectatorLink, pressed && styles.spectatorLinkPressed]}>
+                <MaterialCommunityIcons name="map-marker-outline" size={23} color={colors.burgundy} />
+                <View style={styles.spectatorLabel}>
+                  <Text style={styles.spectatorTitle}>Friends &amp; family</Text>
+                  <Text style={styles.spectatorHint}>Track a runner</Text>
+                </View>
+                <MaterialCommunityIcons name="chevron-right" size={22} color={colors.burgundy} />
+              </Pressable>
+            </Link>
 
             <View style={styles.switcher}>
               <Pressable
@@ -195,6 +208,18 @@ export default function AuthScreen() {
               accessibilityLabel="Bib number"
             />
 
+            <Text style={styles.label}>Runner password</Text>
+            <TextInput
+              value={password}
+              onChangeText={setPassword}
+              style={styles.input}
+              secureTextEntry
+              autoCapitalize="none"
+              autoComplete={isSignup ? 'new-password' : 'current-password'}
+              maxLength={128}
+              accessibilityLabel="Runner password"
+            />
+
             <AccordionSlot
               open={isSignup}
               progress={signup}
@@ -220,11 +245,6 @@ export default function AuthScreen() {
               </View>
             </AccordionSlot>
 
-            <Text style={styles.hint}>
-              Larpo login is name + bib — no password. Demo: {DEMO_LOGIN.name} / {DEMO_LOGIN.bib}
-            </Text>
-            <Text style={styles.apiHint}>API {apiUrl}</Text>
-
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
             <Pressable
@@ -241,7 +261,7 @@ export default function AuthScreen() {
               accessibilityRole="button"
               disabled={busy}
             >
-              <Text style={styles.demoCodeText}>Use demo · {DEMO_LOGIN.name} {DEMO_LOGIN.bib}</Text>
+              <Text style={styles.demoCodeText}>Try the demo</Text>
             </Pressable>
           </ScrollView>
 
@@ -281,6 +301,9 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   flex: { flex: 1 },
   content: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     paddingHorizontal: 22,
     paddingBottom: 16,
     paddingTop: 12,
@@ -297,6 +320,23 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
     textTransform: 'uppercase',
   },
+  spectatorLink: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginBottom: 14,
+  },
+  spectatorLinkPressed: { backgroundColor: colors.block },
+  spectatorLabel: { flex: 1 },
+  spectatorTitle: { ...fonts.bodySemi, fontSize: 15, color: colors.navy },
+  spectatorHint: { ...fonts.body, fontSize: 13, color: colors.navyMuted },
   switcher: {
     flexDirection: 'row',
     backgroundColor: colors.white,
@@ -370,19 +410,6 @@ const styles = StyleSheet.create({
   },
   segmentTextActive: {
     color: colors.white,
-  },
-  hint: {
-    ...fonts.body,
-    fontSize: 13,
-    color: colors.muted,
-    marginTop: 12,
-    lineHeight: 18,
-  },
-  apiHint: {
-    ...fonts.body,
-    fontSize: 11,
-    color: colors.muted,
-    marginTop: 4,
   },
   demoCode: {
     minHeight: 44,

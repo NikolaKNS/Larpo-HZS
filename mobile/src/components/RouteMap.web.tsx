@@ -1,5 +1,6 @@
 import { OsmMap, osmLabel, type OsmMarker } from '@/components/OsmMap.web';
-import { FULL_ROUTE, POIS, type LatLng } from '@/constants/course';
+import { FULL_ROUTE, type LatLng } from '@/constants/course';
+import { COURSE_LABELS } from '@/constants/mapLabels';
 
 type Props = {
   position: LatLng;
@@ -7,7 +8,7 @@ type Props = {
   route?: LatLng[];
 };
 
-const MARKERS: OsmMarker[] = POIS.map((poi) => ({
+const MARKERS: OsmMarker[] = COURSE_LABELS.map((poi) => ({
   id: poi.id,
   coordinate: poi.coordinate,
   html: osmLabel(

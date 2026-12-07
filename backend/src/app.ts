@@ -2,9 +2,13 @@ import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { Pool } from "pg";
 import { paceSecPerKm, pathDistanceMeters, speedMps, type LatLng } from "../../shared/metrics.ts";
-import { gamificationView, syncGamification } from "./gamification.ts";
+import { normalizeRunTitle, RUN_TITLE_LIMIT } from "../../shared/runs.ts";
+import { requireRunner, runnerAuthRoutes } from "./auth.ts";
+import { feedbackRouter } from "./feedback.ts";
+import { gamificationView, syncGamification, syncGamificationInTransaction } from "./gamification.ts";
 import { osrmRouteUrl, routeBetween, type OsrmRoute } from "./osrm.ts";
 import { routePackPath } from "./seed.ts";
+import { spectatorRouter } from "./spectator.ts";
 import { CATEGORIES, runJson, userJson, type RunRow, type UserRow } from "./types.ts";
 import { readFileSync } from "node:fs";
 
@@ -61,23 +65,14 @@ export function createApp(pool: Pool, deps: Deps = {}) {
 
   app.use(cors());
   app.use(express.json({ limit: "2mb" }));
+  app.use("/api/spectator", spectatorRouter(pool));
 
-  async function requireUser(req: Request, res: Response, next: NextFunction) {
-    const token = (req.header("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-    if (!UUID.test(token)) {
-      res.status(401).json({ error: "Prijavi se pa pokušaj ponovo." });
-      return;
-    }
-    const result = await pool.query<UserRow>("SELECT * FROM users WHERE id = $1", [token]);
-    if (!result.rows[0]) {
-      res.status(401).json({ error: "Nepoznat nalog." });
-      return;
-    }
-    req.user = result.rows[0];
-    next();
-  }
+  app.use("/api/auth", runnerAuthRoutes(pool));
+  const requireUser = requireRunner(pool);
+  app.use("/api/feedback", feedbackRouter(pool, requireUser));
 
   async function ownRun(userId: string, runId: string): Promise<RunRow | undefined> {
+    if (!UUID.test(runId)) return undefined;
     const result = await pool.query<RunRow>("SELECT * FROM runs WHERE id = $1 AND user_id = $2", [runId, userId]);
     return result.rows[0];
   }
@@ -95,40 +90,8 @@ export function createApp(pool: Pool, deps: Deps = {}) {
     }
   });
 
-  app.post("/api/auth/login", async (req, res, next) => {
-    try {
-      const name = String(req.body?.name ?? "").trim();
-      const bibNumber = String(req.body?.bibNumber ?? "").trim();
-      if (name.length < 2 || name.length > 80 || !/^\d{1,6}$/.test(bibNumber)) {
-        res.status(400).json({ error: "Unesi ime i startni broj (1–6 cifara)." });
-        return;
-      }
-      const existing = await pool.query<UserRow>("SELECT * FROM users WHERE bib_number = $1", [bibNumber]);
-      if (existing.rows[0]) {
-        if (existing.rows[0].name.toLocaleLowerCase("sr") !== name.toLocaleLowerCase("sr")) {
-          res.status(409).json({ error: "Ovaj startni broj je već registrovan na drugo ime." });
-          return;
-        }
-        res.json({ user: userJson(existing.rows[0]) });
-        return;
-      }
-      const created = await pool.query<UserRow>(
-        `INSERT INTO users (name, bib_number) VALUES ($1, $2) RETURNING *`,
-        [name, bibNumber],
-      );
-      res.status(201).json({ user: userJson(created.rows[0]) });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.get("/api/me", requireUser, async (req, res, next) => {
-    try {
-      const fresh = await pool.query<UserRow>("SELECT * FROM users WHERE id = $1", [req.user!.id]);
-      res.json({ user: userJson(fresh.rows[0]) });
-    } catch (error) {
-      next(error);
-    }
+  app.get("/api/me", requireUser, (req, res) => {
+    res.set("Cache-Control", "no-store").json({ user: userJson(req.user!) });
   });
 
   app.get("/api/users/search", requireUser, async (req, res, next) => {
@@ -278,6 +241,7 @@ export function createApp(pool: Pool, deps: Deps = {}) {
   app.post("/api/runs", requireUser, async (req, res, next) => {
     try {
       const category = String(req.body?.category ?? "custom");
+      const isDemo = typeof req.body?.isDemo === "boolean" ? req.body.isDemo : null;
       if (!CATEGORIES.includes(category as (typeof CATEGORIES)[number])) {
         res.status(400).json({ error: "Nepoznata distanca." });
         return;
@@ -285,8 +249,9 @@ export function createApp(pool: Pool, deps: Deps = {}) {
       const open = await pool.query<RunRow>(
         `SELECT * FROM runs
          WHERE user_id = $1 AND status IN ('active', 'paused')
+           AND ($2::boolean IS NULL OR is_demo = $2)
          ORDER BY started_at DESC LIMIT 1`,
-        [req.user!.id],
+        [req.user!.id, isDemo],
       );
       if (open.rows[0]) {
         res.json({ run: runJson(open.rows[0]), resumed: true });
@@ -337,6 +302,65 @@ export function createApp(pool: Pool, deps: Deps = {}) {
           recordedAt: point.recorded_at,
         })),
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/runs/:id", requireUser, async (req, res, next) => {
+    try {
+      const title = normalizeRunTitle(req.body?.title);
+      if (title === undefined) {
+        res.status(400).json({ error: `Enter a run title up to ${RUN_TITLE_LIMIT} characters long.` });
+        return;
+      }
+      if (!UUID.test(req.params.id)) {
+        res.status(404).json({ error: "Run not found." });
+        return;
+      }
+      const { rows: [run] } = await pool.query<RunRow>(
+        "UPDATE runs SET title = $3 WHERE id = $1 AND user_id = $2 RETURNING *",
+        [req.params.id, req.user!.id, title],
+      );
+      if (!run) {
+        res.status(404).json({ error: "Run not found." });
+        return;
+      }
+      res.json({ run: runJson(run) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/runs/:id", requireUser, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const run = await ownRun(userId, req.params.id);
+      if (!run) {
+        res.status(404).json({ error: "Run not found." });
+        return;
+      }
+      if (run.status !== "completed") {
+        res.status(409).json({ error: "Stop this run before deleting it." });
+        return;
+      }
+
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await client.query(
+          "DELETE FROM runs WHERE id = $1 AND user_id = $2 AND status = 'completed'",
+          [run.id, userId],
+        );
+        if (result.rowCount) await syncGamificationInTransaction(client, userId);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+      res.sendStatus(204);
     } catch (error) {
       next(error);
     }
@@ -420,8 +444,40 @@ export function createApp(pool: Pool, deps: Deps = {}) {
         res.status(404).json({ error: "Nema aktivne trke." });
         return;
       }
-      const updated = await pool.query<RunRow>("UPDATE runs SET status = 'active' WHERE id = $1 RETURNING *", [run.id]);
+      const updated = await pool.query<RunRow>(
+        `UPDATE runs SET status = 'active', spectator_sharing_since = CASE
+           WHEN status = 'paused' AND spectator_sharing_since IS NOT NULL THEN NOW()
+           ELSE spectator_sharing_since END
+         WHERE id = $1 RETURNING *`,
+        [run.id],
+      );
       res.json({ run: runJson(updated.rows[0]) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put("/api/runs/:id/spectator-sharing", requireUser, async (req, res, next) => {
+    try {
+      const { enabled } = req.body ?? {};
+      if (!UUID.test(req.params.id) || typeof enabled !== "boolean") {
+        res.status(400).json({ error: "Choose whether to share this run's live location." });
+        return;
+      }
+
+      const { rows: [run] } = await pool.query<RunRow>(
+        `UPDATE runs SET spectator_sharing_since = CASE
+           WHEN $3 THEN COALESCE(spectator_sharing_since, NOW()) ELSE NULL END
+         WHERE id = $1 AND user_id = $2 AND NOT is_demo
+           AND (status = 'active' OR (status = 'paused' AND NOT $3))
+         RETURNING *`,
+        [req.params.id, req.user!.id, enabled],
+      );
+      if (!run) {
+        res.status(404).json({ error: "Start a GPS run to share your live location." });
+        return;
+      }
+      res.json({ run: runJson(run) });
     } catch (error) {
       next(error);
     }
@@ -444,7 +500,8 @@ export function createApp(pool: Pool, deps: Deps = {}) {
       const steps = Number.isFinite(Number(req.body?.steps)) ? Math.max(0, Math.round(Number(req.body.steps))) : run.steps;
       await recompute(pool, run.id, movingTimeS);
       const updated = await pool.query<RunRow>(
-        `UPDATE runs SET status = 'completed', ended_at = NOW(), steps = $2 WHERE id = $1 RETURNING *`,
+        `UPDATE runs SET status = 'completed', ended_at = NOW(), steps = $2,
+           spectator_sharing_since = NULL WHERE id = $1 RETURNING *`,
         [run.id, steps],
       );
       const rewards = await syncGamification(pool, req.user!.id);

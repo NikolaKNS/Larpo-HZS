@@ -42,4 +42,7 @@ input, textarea, button, select {
   overflow: hidden;
   box-shadow: 0 24px 80px rgba(0,0,0,0.45);
 }
+@media (orientation: landscape) {
+  #root { max-width: 960px; }
+}
 `;

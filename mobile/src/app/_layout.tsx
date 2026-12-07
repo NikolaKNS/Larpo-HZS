@@ -7,7 +7,7 @@ import { Stack as JSStack } from 'expo-router/js-stack';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { FADE_MS, PUSH_MS, fadeTiming, useReduceMotion } from '@/constants/motion';
 import { colors, systemFontStack, uiColors } from '@/constants/theme';
@@ -77,7 +77,9 @@ export default function RootLayout() {
 
 function ThemedShell() {
   const { scheme } = useTheme();
+  const { width, height } = useWindowDimensions();
   const ui = uiColors(scheme);
+  const landscape = width > height;
 
   return (
     <>
@@ -88,7 +90,7 @@ function ThemedShell() {
           { backgroundColor: Platform.OS === 'web' ? '#1a1d27' : ui.bg },
         ]}
       >
-        <View style={styles.phone}>
+        <View style={[styles.phone, Platform.OS === 'web' && { maxWidth: landscape ? 960 : 430 }]}>
           <RootStack />
         </View>
       </View>
@@ -133,6 +135,13 @@ function RootStack() {
         }}
       />
       <AppStack.Screen
+        name="spectator"
+        options={{
+          animation: none ?? 'slide_from_right',
+          animationDuration: duration,
+        }}
+      />
+      <AppStack.Screen
         name="(tabs)"
         options={{
           animation: none ?? 'fade_from_bottom',
@@ -149,6 +158,13 @@ function RootStack() {
       />
       <AppStack.Screen
         name="settings"
+        options={{
+          animation: none ?? 'slide_from_right',
+          animationDuration: duration,
+        }}
+      />
+      <AppStack.Screen
+        name="feedback"
         options={{
           animation: none ?? 'slide_from_right',
           animationDuration: duration,
@@ -191,13 +207,12 @@ const styles = StyleSheet.create({
   shell: {
     flex: 1,
     backgroundColor: Platform.OS === 'web' ? '#1a1d27' : colors.cream,
-    ...(Platform.OS === 'web' ? { height: '100vh' as unknown as number } : null),
+    ...(Platform.OS === 'web' ? { height: '100dvh' as unknown as number } : null),
   },
   phone: {
     flex: 1,
     width: '100%',
-    maxWidth: Platform.OS === 'web' ? 430 : undefined,
     alignSelf: 'center',
-    overflow: 'hidden',
+    overflow: Platform.OS === 'ios' ? 'visible' : 'hidden',
   },
 });

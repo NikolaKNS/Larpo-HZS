@@ -9,7 +9,8 @@
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "migrate": "tsx src/cli.ts migrate",
-    "seed": "tsx src/cli.ts seed"
+    "seed": "tsx src/cli.ts seed",
+    "runner-password": "tsx src/cli.ts runner-password"
   },
   "dependencies": {
     "cors": "^2.8.5",
