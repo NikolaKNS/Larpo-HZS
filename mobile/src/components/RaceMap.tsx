@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE, UrlTile } from 'react-native-maps';
+import { StyleSheet, Text, View } from 'react-native';
+import MapView, { Marker, Polyline, UrlTile } from 'react-native-maps';
 
 import {
   CHEER_ZONE,
@@ -9,6 +9,7 @@ import {
   STREET_LABELS,
   type LatLng,
 } from '@/constants/course';
+import { mapFillStyle, nativeMapViewProps, usesAppleMaps } from '@/constants/maps';
 import { OSM_ATTRIBUTION_TEXT, OSM_TILE_MAX_ZOOM, OSM_TILE_URL_NATIVE, mapStroke } from '@/constants/osm';
 import { colors, fonts } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
@@ -47,84 +48,90 @@ export function RaceMap({ position, traveled, route = LIVE_ROUTE, follow, onUser
     );
   }, [follow, position, ref]);
 
-  const provider = Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined;
-
   return (
-    <MapView
-      ref={ref}
-      style={StyleSheet.absoluteFill}
-      provider={provider}
-      mapType={Platform.OS === 'android' ? 'none' : 'standard'}
-      initialRegion={{
-        latitude: position.latitude,
-        longitude: position.longitude,
-        latitudeDelta: 0.0055,
-        longitudeDelta: 0.0055,
-      }}
-      onPanDrag={onUserMove}
-      showsCompass={false}
-      showsPointsOfInterests={false}
-      toolbarEnabled={false}
-      rotateEnabled
-      pitchEnabled={false}
-    >
-      <UrlTile
-        urlTemplate={OSM_TILE_URL_NATIVE}
-        maximumZ={OSM_TILE_MAX_ZOOM}
-        zIndex={-1}
-        shouldReplaceMapContent
-      />
-      <Polyline
-        coordinates={route}
-        strokeColor={stroke.route}
-        strokeWidth={6}
-        lineCap="round"
-        lineJoin="round"
-      />
-      {traveled.length > 1 ? (
-        <Polyline coordinates={traveled} strokeColor={stroke.traveled} strokeWidth={6} lineCap="round" />
-      ) : null}
+    <View style={styles.wrap} collapsable={false}>
+      <MapView
+        ref={ref}
+        style={mapFillStyle}
+        {...nativeMapViewProps(scheme)}
+        initialRegion={{
+          latitude: position.latitude,
+          longitude: position.longitude,
+          latitudeDelta: 0.0055,
+          longitudeDelta: 0.0055,
+        }}
+        onPanDrag={onUserMove}
+        showsCompass={false}
+        showsPointsOfInterests={false}
+        toolbarEnabled={false}
+        rotateEnabled
+        pitchEnabled={false}
+      >
+        {usesAppleMaps ? null : (
+          <UrlTile
+            urlTemplate={OSM_TILE_URL_NATIVE}
+            maximumZ={OSM_TILE_MAX_ZOOM}
+            zIndex={-1}
+            shouldReplaceMapContent
+          />
+        )}
+        <Polyline
+          coordinates={route}
+          strokeColor={stroke.route}
+          strokeWidth={6}
+          lineCap="round"
+          lineJoin="round"
+        />
+        {traveled.length > 1 ? (
+          <Polyline coordinates={traveled} strokeColor={stroke.traveled} strokeWidth={6} lineCap="round" />
+        ) : null}
 
-      <Marker coordinate={SLAVIJA} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={tracks}>
-        <View style={styles.slavija}>
-          <Text style={styles.slavijaText}>Slavija 18.4K</Text>
-        </View>
-      </Marker>
-
-      <Marker coordinate={CHEER_ZONE} anchor={{ x: 0.5, y: 0 }} tracksViewChanges={tracks}>
-        <View style={styles.cheer}>
-          <Text style={styles.cheerText}>Cheer Zone</Text>
-        </View>
-      </Marker>
-
-      {STREET_LABELS.map((street) => (
-        <Marker
-          key={street.name}
-          coordinate={street.coordinate}
-          anchor={{ x: 0.5, y: 0.5 }}
-          tracksViewChanges={tracks}
-        >
-          <Text style={[styles.street, street.vertical && styles.streetVertical]}>{street.name}</Text>
+        <Marker coordinate={SLAVIJA} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={tracks}>
+          <View style={styles.slavija}>
+            <Text style={styles.slavijaText}>Slavija 18.4K</Text>
+          </View>
         </Marker>
-      ))}
 
-      <Marker coordinate={SLAVIJA} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={tracks}>
-        <View style={styles.turnDot} />
-      </Marker>
+        <Marker coordinate={CHEER_ZONE} anchor={{ x: 0.5, y: 0 }} tracksViewChanges={tracks}>
+          <View style={styles.cheer}>
+            <Text style={styles.cheerText}>Cheer Zone</Text>
+          </View>
+        </Marker>
 
-      <Marker coordinate={position} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges>
-        <View style={styles.runnerOuter}>
-          <View style={styles.runnerInner} />
+        {STREET_LABELS.map((street) => (
+          <Marker
+            key={street.name}
+            coordinate={street.coordinate}
+            anchor={{ x: 0.5, y: 0.5 }}
+            tracksViewChanges={tracks}
+          >
+            <Text style={[styles.street, street.vertical && styles.streetVertical]}>{street.name}</Text>
+          </Marker>
+        ))}
+
+        <Marker coordinate={SLAVIJA} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={tracks}>
+          <View style={styles.turnDot} />
+        </Marker>
+
+        <Marker coordinate={position} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges>
+          <View style={styles.runnerOuter}>
+            <View style={styles.runnerInner} />
+          </View>
+        </Marker>
+      </MapView>
+      {usesAppleMaps ? null : (
+        <View pointerEvents="none" style={styles.osmAttr}>
+          <Text style={styles.osmAttrText}>{OSM_ATTRIBUTION_TEXT}</Text>
         </View>
-      </Marker>
-      <View pointerEvents="none" style={styles.osmAttr}>
-        <Text style={styles.osmAttrText}>{OSM_ATTRIBUTION_TEXT}</Text>
-      </View>
-    </MapView>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: {
+    ...StyleSheet.absoluteFill,
+  },
   slavija: {
     backgroundColor: colors.navy,
     borderWidth: 1,

@@ -27,6 +27,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       },
     ],
   ];
+  // Never pass iosGoogleMapsApiKey — that switches iOS from MapKit to Google Maps.
   if (mapsKey) {
     plugins.push(["react-native-maps", { androidGoogleMapsApiKey: mapsKey }]);
   } else {

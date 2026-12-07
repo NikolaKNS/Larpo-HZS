@@ -1,6 +1,6 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { fonts } from '@/constants/theme';
@@ -11,7 +11,7 @@ import { apiUrl } from '@/lib/api';
 const ROWS = [
   { label: 'Units', value: 'Kilometers' },
   { label: 'Tracking', value: 'Demo run → Larpo API' },
-  { label: 'Map', value: 'OpenStreetMap' },
+  { label: 'Map', value: Platform.OS === 'ios' ? 'Apple Maps' : 'OpenStreetMap' },
   { label: 'API', value: apiUrl.replace(/^https?:\/\//, '') },
 ];
 
