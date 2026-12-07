@@ -14,7 +14,7 @@ Larpo je mobilna aplikacija za Beogradski maraton. Na jednom mestu prikazuje kre
 
 ### 1. Prijava i profil
 
-Trkač unosi ime, startni broj i lozinku. Pri kreiranju naloga bira i distancu. Aplikacija proverava unos, a serverska sesija omogućava pristup podacima trkača.
+Obrazac za prijavu i registraciju ima tekstualno polje za ime, brojčano polje za startni broj i polje za lozinku. Pri registraciji trkač bira i distancu. Ime, startni broj i lozinka validiraju se na klijentu i na serveru. Serverska sesija omogućava pristup podacima trkača.
 
 ![Snimak koda za prijava i profil](screenshots/kod-nalog.png)
 
@@ -38,7 +38,7 @@ Snimak iz [`backend/src/spectator.ts`](../backend/src/spectator.ts).
 
 ### 4. Istorija trčanja
 
-U istoriji se otvaraju mapa i statistika sačuvane trke. Vlasnik može da promeni naziv i, nakon završetka, obriše trku uz potvrdu.
+**CRUD** nad trkama obuhvata kreiranje trke pokretanjem GPS praćenja, čitanje istorije i detalja trke, izmenu naziva i brisanje završene trke uz potvrdu. Detalji prikazuju mapu i statistiku sačuvane trke.
 
 ![Snimak koda za istorija trčanja](screenshots/kod-istorija.png)
 
@@ -94,7 +94,7 @@ Snimak iz [`mobile/src/context/AuthContext.tsx`](../mobile/src/context/AuthConte
 
 ## Arhitektura i podaci
 
-Aplikacija koristi Expo, React Native, TypeScript i Expo Router. Express API razmenjuje JSON sa klijentom i čuva trkače, trke, GPS tačke, prijateljstva, rezultate i staze u PostgreSQL-u. Baza čuva i povratne informacije.
+Aplikacija koristi Expo, React Native, TypeScript i Expo Router. Express API razmenjuje JSON sa klijentom i čuva trkače, trke, GPS tačke, prijateljstva, rezultate i staze u PostgreSQL-u. PostgreSQL baza ima 14 tabela, uključujući tabelu migracija. Glavne tabele su `users` (trkači), `runs` (trke), `run_points` (GPS tačke), `friendships` (prijateljstva), `courses` (staze) i `feedback_submissions` (povratne informacije).
 
 Trasa u projektu prati približnu geometriju ulica. Izvoz `db_export/larpo.sql` sadrži demonstracione podatke za PostgreSQL 16. Kreiraj novu bazu `larpo_demo_restore` pa uvezi podatke komandom `psql -X -v ON_ERROR_STOP=1 -d larpo_demo_restore -f db_export/larpo.sql`.
 
