@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BibAvatar } from '@/components/BibAvatar';
@@ -41,6 +41,7 @@ function fromApi(rows: BoardRow[], liveDistanceKm: number, livePaceSec: number, 
 
 export default function LeaderboardScreen() {
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const { runner } = useAuth();
   const { distanceKm, elapsedSec, totalKm, paceSec } = useRace();
   const [apiRows, setApiRows] = useState<BoardRow[] | null>(null);
@@ -97,11 +98,16 @@ export default function LeaderboardScreen() {
   const you = rows.find((row) => row.isYou);
   const currentKm = Math.min(Math.floor(distanceKm) + 1, Math.ceil(totalKm));
   const source = apiRows ? 'LARPO FIELD' : 'LIVE FIELD';
+  const landscape = width > height;
 
   return (
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top + 8 + HUD_ROW }]}>
-        <View style={styles.summary}>
+        <View style={[
+          styles.summary,
+          { paddingLeft: insets.left + 20, paddingRight: insets.right + 20 },
+          landscape && { marginTop: 2 },
+        ]}>
           <View>
             <Text style={styles.summaryLabel}>CURRENT SPLIT</Text>
             <Text style={styles.summaryValue}>{currentKm} km</Text>
@@ -113,7 +119,10 @@ export default function LeaderboardScreen() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.list}>
+      <ScrollView contentContainerStyle={[
+        styles.list,
+        { paddingLeft: insets.left + 16, paddingRight: insets.right + 16 },
+      ]}>
         <View style={styles.listHead}>
           <Text style={styles.kicker}>{source}</Text>
           <Text style={styles.fieldMeta}>
@@ -168,7 +177,6 @@ const styles = StyleSheet.create({
   },
   summary: {
     marginTop: 12,
-    paddingHorizontal: 20,
     flexDirection: 'row',
     justifyContent: 'space-between',
   },

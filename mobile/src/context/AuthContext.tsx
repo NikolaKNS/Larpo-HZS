@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { DEFAULT_AVATAR, type AvatarStyle } from '@/constants/avatar';
-import { api, setToken, type User } from '@/lib/api';
+import type { AvatarStyle } from '@/constants/avatar';
+import { api, ApiError, setToken, type User } from '@/lib/api';
 
 export type RaceDistance = '10K' | '21K' | '42K';
 
@@ -24,9 +24,9 @@ export type AccountDraft = {
   distance: RaceDistance;
 };
 
-export const DEMO_LOGIN = { name: 'Ana Petrović', bib: '1042' };
+type Session = { user: User; token: string | null };
 
-const USER_KEY = 'larpo.user';
+const SESSION_KEY = 'larpo.session';
 
 const avatarKey = (id: string) => `larpo.avatar.${id}`;
 const distanceKey = (id: string) => `larpo.distance.${id}`;
@@ -34,10 +34,12 @@ const distanceKey = (id: string) => `larpo.distance.${id}`;
 type AuthContextValue = {
   ready: boolean;
   user: User | null;
+  localDemo: boolean;
   runner: Runner | null;
   draft: AccountDraft | null;
-  login: (name: string, bib: string, distance?: RaceDistance) => Promise<string | null>;
-  register: (input: AccountDraft) => Promise<string | null>;
+  login: (name: string, bib: string, password: string) => Promise<string | null>;
+  register: (input: AccountDraft, password: string) => Promise<string | null>;
+  startDemo: () => Promise<string | null>;
   saveAvatar: (avatar: AvatarStyle) => Promise<void>;
   setDistance: (distance: RaceDistance) => Promise<void>;
   logout: () => Promise<void>;
@@ -91,39 +93,48 @@ export function categoryForDistance(distance: RaceDistance): string {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const sessionRef = useRef<Session | null>(null);
+  const user = session?.user ?? null;
   const [runner, setRunner] = useState<Runner | null>(null);
   const [draft, setDraft] = useState<AccountDraft | null>(null);
 
-  const applyUser = useCallback(async (next: User, preferredDistance?: RaceDistance) => {
-    setToken(next.id);
-    const prefs = await readPrefs(next);
+  const applySession = useCallback(async (next: Session, preferredDistance?: RaceDistance) => {
+    const prefs = await readPrefs(next.user);
     const distance = preferredDistance ?? prefs.distance;
-    await AsyncStorage.setItem(USER_KEY, JSON.stringify(next));
-    await AsyncStorage.setItem(distanceKey(next.id), distance);
-    setUser(next);
+    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    await AsyncStorage.setItem(distanceKey(next.user.id), distance);
+    sessionRef.current = next;
+    setToken(next.token, next.token === null);
+    setSession(next);
     if (prefs.avatar) {
       setDraft(null);
-      setRunner(toRunner(next, prefs.avatar, distance));
+      setRunner(toRunner(next.user, prefs.avatar, distance));
       return;
     }
     setRunner(null);
-    setDraft({ name: next.name, bib: next.bibNumber, distance });
+    setDraft({ name: next.user.name, bib: next.user.bibNumber, distance });
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const raw = await AsyncStorage.getItem(USER_KEY);
+        const raw = await AsyncStorage.getItem(SESSION_KEY);
         if (!raw || cancelled) return;
-        const saved = JSON.parse(raw) as User;
-        setToken(saved.id);
+        const saved = JSON.parse(raw) as Session;
+        setToken(saved.token, saved.token === null);
         try {
           const { user: fresh } = await api.me();
-          if (!cancelled) await applyUser(fresh);
-        } catch {
-          if (!cancelled) await applyUser(saved);
+          if (!cancelled) await applySession({ ...saved, user: fresh });
+        } catch (error) {
+          if (cancelled) return;
+          if (error instanceof ApiError && error.status === 401) {
+            setToken(null);
+            await AsyncStorage.removeItem(SESSION_KEY);
+          } else {
+            await applySession(saved);
+          }
         }
       } catch {
         setToken(null);
@@ -134,31 +145,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [applyUser]);
+  }, [applySession]);
 
   const login = useCallback(
-    async (name: string, bib: string, distance?: RaceDistance) => {
+    async (name: string, bib: string, password: string) => {
       const trimmedName = name.trim();
       const trimmedBib = bib.trim();
       if (trimmedName.length < 2) return 'Enter your name.';
       if (!/^\d{1,6}$/.test(trimmedBib)) return 'Bib must be 1–6 digits.';
+      if (!password) return 'Enter your runner password.';
       try {
-        const { user: next } = await api.login(trimmedName, trimmedBib);
-        await applyUser(next, distance);
+        setToken(null);
+        await applySession(await api.login(trimmedName, trimmedBib, password));
         return null;
       } catch (error) {
         return error instanceof Error ? error.message : 'Login failed.';
       }
     },
-    [applyUser],
+    [applySession],
   );
 
   const register = useCallback(
-    async (input: AccountDraft) => {
-      return login(input.name, input.bib, input.distance);
+    async (input: AccountDraft, password: string) => {
+      if (input.name.trim().length < 2) return 'Enter your name.';
+      if (!/^\d{1,6}$/.test(input.bib.trim())) return 'Bib must be 1–6 digits.';
+      if (password.length < 8) return 'Use at least 8 characters for your password.';
+      try {
+        setToken(null);
+        await applySession(await api.register(input.name.trim(), input.bib.trim(), password), input.distance);
+        return null;
+      } catch (error) {
+        return error instanceof Error ? error.message : 'Account creation failed.';
+      }
     },
-    [login],
+    [applySession],
   );
+
+  const startDemo = useCallback(async () => {
+    try {
+      await applySession({ ...api.demo(), token: null }, '42K');
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : 'The demo could not start.';
+    }
+  }, [applySession]);
 
   const saveAvatar = useCallback(
     async (avatar: AvatarStyle) => {
@@ -183,33 +213,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    const revoke = sessionRef.current?.token ? api.logout().catch(() => undefined) : undefined;
+    sessionRef.current = null;
     setToken(null);
-    setUser(null);
+    setSession(null);
     setRunner(null);
     setDraft(null);
-    await AsyncStorage.removeItem(USER_KEY);
+    await AsyncStorage.removeItem(SESSION_KEY);
+    await revoke;
   }, []);
 
   const refresh = useCallback(async () => {
+    const current = sessionRef.current;
+    if (!current) return;
     const { user: next } = await api.me();
+    if (sessionRef.current !== current) return;
     const currentDistance = runner?.distance ?? draft?.distance ?? '42K';
-    await applyUser(next, currentDistance);
-  }, [applyUser, draft?.distance, runner?.distance]);
+    await applySession({ ...current, user: next }, currentDistance);
+  }, [applySession, draft?.distance, runner?.distance]);
 
   const value = useMemo(
     () => ({
       ready,
       user,
+      localDemo: session?.token === null,
       runner,
       draft,
       login,
       register,
+      startDemo,
       saveAvatar,
       setDistance,
       logout,
       refresh,
     }),
-    [ready, user, runner, draft, login, register, saveAvatar, setDistance, logout, refresh],
+    [ready, user, session?.token, runner, draft, login, register, startDemo, saveAvatar, setDistance, logout, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -55,31 +55,21 @@ function poiKind(kind: string): CoursePoi['kind'] {
 }
 
 export function RaceProvider({ children }: { children: ReactNode }) {
-  const { runner } = useAuth();
+  const { runner, localDemo } = useAuth();
   const run = useRun();
+  const { start, routePack } = run;
   const startedFor = useRef<string | null>(null);
-  const startRef = useRef(run.start);
-  const stopRef = useRef(run.stop);
-  const setCategoryRef = useRef(run.setCategory);
-  const setDemoRef = useRef(run.setDemo);
-  startRef.current = run.start;
-  stopRef.current = run.stop;
-  setCategoryRef.current = run.setCategory;
-  setDemoRef.current = run.setDemo;
 
   useEffect(() => {
-    if (!runner) {
+    if (!runner || !localDemo) {
       startedFor.current = null;
-      stopRef.current().catch(() => undefined);
       return;
     }
-    setCategoryRef.current(categoryForDistance(runner.distance));
-    setDemoRef.current(true);
     if (startedFor.current === runner.id) return;
-    if (!run.routePack) return;
+    if (!routePack) return;
     startedFor.current = runner.id;
-    startRef.current().catch(() => undefined);
-  }, [runner, run.routePack]);
+    start(categoryForDistance(runner.distance), true).catch(() => undefined);
+  }, [runner, localDemo, routePack, start]);
 
   const totalKm = TOTAL_KM[runner?.distance ?? '42K'];
   const elapsedSec = run.movingMs / 1000;

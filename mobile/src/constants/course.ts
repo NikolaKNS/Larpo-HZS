@@ -20,12 +20,6 @@ export const LIVE_ROUTE: LatLng[] = [
 
 export const CHEER_ZONE: LatLng = { latitude: 44.80382, longitude: 20.47115 };
 
-export const STREET_LABELS: { name: string; coordinate: LatLng; vertical?: boolean }[] = [
-  { name: 'Terazije', coordinate: { latitude: 44.80295, longitude: 20.46455 } },
-  { name: 'Bulevar Kralja Aleksandra', coordinate: { latitude: 44.80415, longitude: 20.4718 } },
-  { name: 'Kralja Milana', coordinate: { latitude: 44.80115, longitude: 20.46685 }, vertical: true },
-];
-
 /** Simplified official 42.2 km Belgrade Marathon course. */
 export const FULL_ROUTE: LatLng[] = [
   START,

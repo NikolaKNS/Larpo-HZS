@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { colors, fonts } from '@/constants/theme';
 
@@ -17,12 +17,24 @@ type TabBarProps = {
   };
   descriptors: Record<string, { options: { title?: string } }>;
   navigateToTab: (routeKey: string) => void;
-  insets: { bottom: number };
+  insets: { bottom: number; left: number; right: number };
 };
 
 export function RaceTabBar({ state, descriptors, navigateToTab, insets }: TabBarProps) {
+  const { width, height } = useWindowDimensions();
+  const landscape = width > height;
   return (
-    <View style={[styles.bar, { paddingBottom: Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 10) }]}>
+    <View
+      style={[
+        styles.bar,
+        landscape && styles.barLandscape,
+        {
+          paddingBottom: Math.max(insets.bottom, landscape ? 6 : Platform.OS === 'web' ? 12 : 10),
+          paddingLeft: Math.max(insets.left, 12),
+          paddingRight: Math.max(insets.right, 12),
+        },
+      ]}
+    >
       {state.routes.map((route, index) => {
         const { options } = descriptors[route.key];
         const label = options.title ?? route.name;
@@ -36,7 +48,7 @@ export function RaceTabBar({ state, descriptors, navigateToTab, insets }: TabBar
             accessibilityState={{ selected: focused }}
             accessibilityLabel={label}
             onPress={() => navigateToTab(route.key)}
-            style={[styles.item, focused && styles.itemActive]}
+            style={[styles.item, landscape && styles.itemLandscape, focused && styles.itemActive]}
           >
             <MaterialCommunityIcons
               name={icon}
@@ -56,9 +68,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: colors.navyTab,
     paddingTop: 10,
-    paddingHorizontal: 12,
     gap: 8,
   },
+  barLandscape: { paddingTop: 6 },
   item: {
     flex: 1,
     minHeight: 48,
@@ -68,6 +80,7 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingVertical: 8,
   },
+  itemLandscape: { flexDirection: 'row', minHeight: 44, gap: 6 },
   itemActive: {
     backgroundColor: colors.navyMuted,
   },

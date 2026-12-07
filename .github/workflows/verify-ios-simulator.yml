@@ -1,0 +1,76 @@
+name: Larpo iOS Simulator verification
+
+on:
+  push:
+    branches: [codex/larpo-ios-simulator-check]
+
+permissions:
+  contents: read
+
+jobs:
+  run-tab-screenshot:
+    runs-on: macos-26
+    timeout-minutes: 38
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install dependencies
+        working-directory: mobile
+        run: npm ci --no-audit --no-fund
+      - name: Start an iPhone Simulator
+        run: |
+          xcodebuild -version
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key) | reverse[] | select(.key | contains("iOS")) | .value[] | select(.isAvailable and (.name == "iPhone 17 Pro"))][0].udid // empty')
+          test -n "$device"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl ui "$device" appearance light
+          echo "LARPO_SIMULATOR_UDID=$device" >> "$GITHUB_ENV"
+      - name: Clean, generate, and build iOS
+        working-directory: mobile
+        run: |
+          rm -rf -- ios/build
+          npx expo prebuild --platform ios --clean
+          npx expo run:ios --device "$LARPO_SIMULATOR_UDID" --configuration Release --no-bundler
+      - name: Install Maestro CLI
+        run: brew install mobile-dev-inc/tap/maestro
+      - name: Open the Run tab and capture the Simulator
+        run: |
+          mkdir -p simulator-proof
+          cat > "$RUNNER_TEMP/larpo-run.yml" <<'EOF'
+          appId: rs.larpo.app
+          ---
+          - launchApp
+          - scrollUntilVisible:
+              element:
+                text: 'Try the demo'
+              direction: DOWN
+              timeout: 20000
+          - tapOn: 'Try the demo'
+          - scrollUntilVisible:
+              element:
+                text: 'Save and enter race'
+              direction: DOWN
+              timeout: 20000
+          - tapOn: 'Save and enter race'
+          - extendedWaitUntil:
+              visible: 'Leaderboard'
+              timeout: 20000
+          EOF
+          maestro --device "$LARPO_SIMULATOR_UDID" test "$RUNNER_TEMP/larpo-run.yml"
+          sleep 12
+          xcrun simctl io "$LARPO_SIMULATOR_UDID" screenshot simulator-proof/Larpo-iOS-Run.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: larpo-ios-simulator-run
+          path: simulator-proof/Larpo-iOS-Run.png
+          if-no-files-found: error
+          retention-days: 14

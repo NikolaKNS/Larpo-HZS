@@ -27,7 +27,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       },
     ],
   ];
-  // Never pass iosGoogleMapsApiKey — that switches iOS from MapKit to Google Maps.
+  // This key belongs to Android only. iOS uses the system MapKit provider.
   if (mapsKey) {
     plugins.push(["react-native-maps", { androidGoogleMapsApiKey: mapsKey }]);
   } else {
@@ -40,7 +40,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     slug: "larpo",
     scheme: "larpo",
     version: "1.0.0",
-    orientation: "portrait",
+    orientation: "default",
     icon: "./assets/icon.png",
     userInterfaceStyle: "automatic",
     ios: {

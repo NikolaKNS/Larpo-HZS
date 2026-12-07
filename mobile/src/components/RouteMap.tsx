@@ -1,9 +1,11 @@
 import { StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker, Polyline, UrlTile } from 'react-native-maps';
+import { Marker, Polyline } from 'react-native-maps';
 
-import { FULL_ROUTE, POIS, type LatLng } from '@/constants/course';
-import { mapFillStyle, nativeMapViewProps, usesAppleMaps } from '@/constants/maps';
-import { OSM_ATTRIBUTION_TEXT, OSM_TILE_MAX_ZOOM, OSM_TILE_URL_NATIVE, mapStroke } from '@/constants/osm';
+import { NativeMapSurface } from '@/components/NativeMapSurface';
+import { useNativeMapLabels } from '@/components/useNativeMapLabels';
+import { FULL_ROUTE, type LatLng } from '@/constants/course';
+import { COURSE_LABELS } from '@/constants/mapLabels';
+import { mapStroke } from '@/constants/maps';
 import { colors, fonts } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 
@@ -13,64 +15,41 @@ type Props = {
   route?: LatLng[];
 };
 
+const INITIAL_REGION = {
+  latitude: 44.818,
+  longitude: 20.42,
+  latitudeDelta: 0.09,
+  longitudeDelta: 0.09,
+};
+
 export function RouteMap({ position, traveled, route = FULL_ROUTE }: Props) {
   const { scheme } = useTheme();
   const stroke = mapStroke(scheme, 'course');
+  const { labels, ...layout } = useNativeMapLabels(COURSE_LABELS, position, INITIAL_REGION);
 
   return (
-    <View style={styles.wrap} collapsable={false}>
-      <MapView
-        style={mapFillStyle}
-        {...nativeMapViewProps(scheme)}
-        initialRegion={{
-          latitude: 44.818,
-          longitude: 20.42,
-          latitudeDelta: 0.09,
-          longitudeDelta: 0.09,
-        }}
-        showsCompass={false}
-        toolbarEnabled={false}
-      >
-        {usesAppleMaps ? null : (
-          <UrlTile
-            urlTemplate={OSM_TILE_URL_NATIVE}
-            maximumZ={OSM_TILE_MAX_ZOOM}
-            zIndex={-1}
-            shouldReplaceMapContent
-          />
-        )}
-        <Polyline coordinates={route} strokeColor={stroke.route} strokeWidth={5} />
-        {traveled.length > 1 ? (
-          <Polyline coordinates={traveled} strokeColor={stroke.traveled} strokeWidth={5} />
-        ) : null}
-
-        {POIS.map((poi) => (
-          <Marker key={poi.id} coordinate={poi.coordinate} anchor={{ x: 0.5, y: 1 }}>
-            <View style={[styles.poi, poi.kind === 'cheer' && styles.poiCheer, poi.kind === 'finish' && styles.poiFinish]}>
-              <Text style={[styles.poiText, poi.kind === 'cheer' && styles.poiCheerText]}>{poi.title}</Text>
-            </View>
-          </Marker>
-        ))}
-
-        <Marker coordinate={position} anchor={{ x: 0.5, y: 0.5 }}>
-          <View style={styles.runnerOuter}>
-            <View style={styles.runnerInner} />
+    <NativeMapSurface {...layout} initialRegion={INITIAL_REGION} showsCompass={false} toolbarEnabled={false}>
+      <Polyline coordinates={route} strokeColor={stroke.route} strokeWidth={5} />
+      {traveled.length > 1 && (
+        <Polyline coordinates={traveled} strokeColor={stroke.traveled} strokeWidth={5} />
+      )}
+      {labels.map((point) => (
+        <Marker key={point.id} coordinate={point.coordinate} anchor={{ x: 0.5, y: 1 }}>
+          <View style={[styles.poi, point.kind === 'cheer' && styles.poiCheer, point.kind === 'finish' && styles.poiFinish]}>
+            <Text style={[styles.poiText, point.kind === 'cheer' && styles.poiCheerText]}>{point.title}</Text>
           </View>
         </Marker>
-      </MapView>
-      {usesAppleMaps ? null : (
-        <View pointerEvents="none" style={styles.osmAttr}>
-          <Text style={styles.osmAttrText}>{OSM_ATTRIBUTION_TEXT}</Text>
+      ))}
+      <Marker coordinate={position} anchor={{ x: 0.5, y: 0.5 }} zIndex={1}>
+        <View style={styles.runnerOuter}>
+          <View style={styles.runnerInner} />
         </View>
-      )}
-    </View>
+      </Marker>
+    </NativeMapSurface>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    ...StyleSheet.absoluteFill,
-  },
   poi: {
     backgroundColor: colors.navy,
     borderRadius: 8,
@@ -107,19 +86,5 @@ const styles = StyleSheet.create({
     height: 12,
     borderRadius: 6,
     backgroundColor: colors.burgundy,
-  },
-  osmAttr: {
-    position: 'absolute',
-    left: 8,
-    bottom: 8,
-    backgroundColor: 'rgba(12,22,40,0.82)',
-    borderRadius: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  osmAttrText: {
-    ...fonts.body,
-    fontSize: 10,
-    color: colors.cream,
   },
 });
