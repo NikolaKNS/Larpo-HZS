@@ -3,7 +3,7 @@ import * as Location from "expo-location";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { haversineMeters, pathDistanceMeters, pointAlong, type LatLng } from "../../../shared/metrics";
 import { api, type Course, type Poi, type Run } from "@/lib/api";
-import { useAuth } from "@/state/auth";
+import { useAuth } from "@/context/AuthContext";
 
 const DEMO_SCALE = 20;
 const DEMO_SPEED = 1000 / 300;

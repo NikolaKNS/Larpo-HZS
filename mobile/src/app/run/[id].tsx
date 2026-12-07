@@ -1,13 +1,18 @@
-import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { formatDistanceKm, formatDuration, formatPace, formatSpeedKmh } from "../../../../shared/metrics";
-import { RaceMap, toMap } from "@/components/RaceMap";
-import { Banner, Loading, Stat } from "@/components/ui";
-import { api, type Run } from "@/lib/api";
-import { colors } from "@/theme";
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { RaceMap } from '@/components/RaceMap';
+import { START, type LatLng } from '@/constants/course';
+import { colors, fonts } from '@/constants/theme';
+import { usePalette } from '@/context/ThemeContext';
+import { api, type Run } from '@/lib/api';
+import { formatDistanceKm, formatDuration, formatPace, formatSpeedKmh } from '../../../../shared/metrics';
 
 export default function RunDetailScreen() {
+  const router = useRouter();
+  const ui = usePalette();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [run, setRun] = useState<Run | null>(null);
   const [points, setPoints] = useState<{ lat: number; lng: number }[]>([]);
@@ -15,38 +20,80 @@ export default function RunDetailScreen() {
 
   useEffect(() => {
     if (!id) return;
-    api.run(id)
+    api
+      .run(id)
       .then((result) => {
         setRun(result.run);
         setPoints(result.points);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Trka nije učitana."));
+      .catch((err) => setError(err instanceof Error ? err.message : 'Run failed to load.'));
   }, [id]);
 
-  if (error) {
-    return <View style={styles.screen}><Banner text={error} tone="bad" /></View>;
-  }
-  if (!run) return <Loading />;
+  const traveled = useMemo<LatLng[]>(
+    () => points.map((point) => ({ latitude: point.lat, longitude: point.lng })),
+    [points],
+  );
+  const position = traveled[traveled.length - 1] ?? START;
+
   return (
-    <View style={styles.screen}>
-      <View style={styles.map}>
-        <RaceMap coordinates={toMap(points)} />
-      </View>
-      <View style={styles.grid}>
-        <Stat label="Distanca" value={`${formatDistanceKm(run.distanceM)} km`} />
-        <Stat label="Vreme" value={formatDuration(run.movingTimeS)} />
-        <Stat label="Tempo" value={`${formatPace(run.avgPaceSecPerKm)} /km`} />
-        <Stat label="Brzina" value={`${formatSpeedKmh(run.avgSpeedMps)} km/h`} />
-        <Stat label="Koraci" value={String(run.steps)} />
-      </View>
-      <Text style={styles.meta}>{run.isDemo ? "Demo trka. " : ""}{new Date(run.startedAt).toLocaleString("sr-RS")}</Text>
+    <View style={[styles.root, { backgroundColor: ui.bg }]}>
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <Pressable onPress={() => router.back()} style={styles.back} accessibilityRole="button">
+          <Text style={[styles.backText, { color: ui.text }]}>Back</Text>
+        </Pressable>
+      </SafeAreaView>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {!run && !error ? <Text style={[styles.meta, { color: ui.muted }]}>Loading…</Text> : null}
+      {run ? (
+        <>
+          <View style={styles.map}>
+            <RaceMap position={position} traveled={traveled} route={traveled} follow={false} />
+          </View>
+          <View style={styles.grid}>
+            <Stat label="Distance" value={`${formatDistanceKm(run.distanceM)} km`} color={ui.text} muted={ui.muted} />
+            <Stat label="Time" value={formatDuration(run.movingTimeS)} color={ui.text} muted={ui.muted} />
+            <Stat label="Pace" value={`${formatPace(run.avgPaceSecPerKm)} /km`} color={ui.text} muted={ui.muted} />
+            <Stat label="Speed" value={`${formatSpeedKmh(run.avgSpeedMps)} km/h`} color={ui.text} muted={ui.muted} />
+          </View>
+          <Text style={[styles.meta, { color: ui.muted }]}>
+            {run.isDemo ? 'Demo run. ' : ''}
+            {new Date(run.startedAt).toLocaleString()}
+          </Text>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  color,
+  muted,
+}: {
+  label: string;
+  value: string;
+  color: string;
+  muted: string;
+}) {
+  return (
+    <View style={styles.stat}>
+      <Text style={[styles.statLabel, { color: muted }]}>{label}</Text>
+      <Text style={[styles.statValue, { color }]}>{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg, padding: 16, gap: 12 },
-  map: { height: 320, borderRadius: 18, overflow: "hidden" },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  meta: { color: colors.muted },
+  root: { flex: 1, paddingHorizontal: 16, paddingBottom: 16, gap: 12 },
+  safe: { paddingTop: 8 },
+  back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  backText: { ...fonts.bodySemi, fontSize: 16 },
+  map: { height: 280, borderRadius: 18, overflow: 'hidden' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  stat: { width: '47%', borderRadius: 14, paddingVertical: 8 },
+  statLabel: { ...fonts.bodyMedium, fontSize: 11, letterSpacing: 1.1, textTransform: 'uppercase' },
+  statValue: { ...fonts.display, fontSize: 22, marginTop: 2 },
+  meta: { ...fonts.body, fontSize: 13 },
+  error: { ...fonts.bodyMedium, color: colors.red },
 });

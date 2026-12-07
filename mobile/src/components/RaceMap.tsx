@@ -1,91 +1,202 @@
-import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
-import { Platform, StyleSheet } from "react-native";
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE, type MapMarkerProps, type Region } from "react-native-maps";
-import { googleMapsKey } from "@/lib/api";
-import { BELGRADE, colors } from "@/theme";
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE, UrlTile } from 'react-native-maps';
 
-const darkMapStyle = [
-  { elementType: "geometry", stylers: [{ color: "#12151c" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#8b93a7" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#12151c" }] },
-  { featureType: "road", elementType: "geometry", stylers: [{ color: "#2a3142" }] },
-  { featureType: "water", elementType: "geometry", stylers: [{ color: "#0d1b2a" }] },
-  { featureType: "poi", stylers: [{ visibility: "off" }] },
-  { featureType: "transit", stylers: [{ visibility: "off" }] },
-];
-
-export type MapPoint = { latitude: number; longitude: number };
-
-export type RaceMapHandle = {
-  animateTo: (point: MapPoint, pitch?: number, heading?: number) => void;
-};
-
-type Pin = { id: string; latitude: number; longitude: number; title: string; color?: string; description?: string };
+import {
+  CHEER_ZONE,
+  LIVE_ROUTE,
+  SLAVIJA,
+  STREET_LABELS,
+  type LatLng,
+} from '@/constants/course';
+import { OSM_ATTRIBUTION_TEXT, OSM_TILE_MAX_ZOOM, OSM_TILE_URL_NATIVE, mapStroke } from '@/constants/osm';
+import { colors, fonts } from '@/constants/theme';
+import { useTheme } from '@/context/ThemeContext';
 
 type Props = {
-  coordinates?: MapPoint[];
-  stroke?: string;
-  extra?: { coordinates: MapPoint[]; color: string }[];
-  markers?: Pin[];
-  region?: Region;
-  children?: ReactNode;
-  onPress?: (point: MapPoint) => void;
-  showsUserLocation?: boolean;
+  position: LatLng;
+  traveled: LatLng[];
+  route?: LatLng[];
+  follow: boolean;
+  onUserMove?: () => void;
+  mapRef?: RefObject<MapView | null>;
 };
 
-export const RaceMap = forwardRef<RaceMapHandle, Props>(function RaceMap(
-  { coordinates = [], stroke = colors.gold, extra = [], markers = [], region, children, onPress, showsUserLocation = false },
-  ref,
-) {
-  const mapRef = useRef<MapView>(null);
-  useImperativeHandle(ref, () => ({
-    animateTo(point, pitch = 0, heading = 0) {
-      mapRef.current?.animateCamera(
-        { center: point, pitch, heading, zoom: pitch > 20 ? 16.4 : 15 },
-        { duration: 700 },
-      );
-    },
-  }));
+export function RaceMap({ position, traveled, route = LIVE_ROUTE, follow, onUserMove, mapRef }: Props) {
+  const innerRef = useRef<MapView>(null);
+  const ref = mapRef ?? innerRef;
+  const [tracks, setTracks] = useState(true);
+  const { scheme } = useTheme();
+  const stroke = mapStroke(scheme, 'live');
+
+  useEffect(() => {
+    const timer = setTimeout(() => setTracks(false), 800);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!follow) return;
+    ref.current?.animateToRegion(
+      {
+        latitude: position.latitude,
+        longitude: position.longitude,
+        latitudeDelta: 0.0055,
+        longitudeDelta: 0.0055,
+      },
+      400,
+    );
+  }, [follow, position, ref]);
+
+  const provider = Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined;
 
   return (
     <MapView
-      ref={mapRef}
+      ref={ref}
       style={StyleSheet.absoluteFill}
-      initialRegion={region ?? BELGRADE}
-      userInterfaceStyle="dark"
-      provider={Platform.OS === "android" && googleMapsKey ? PROVIDER_GOOGLE : undefined}
-      customMapStyle={Platform.OS === "android" && googleMapsKey ? darkMapStyle : undefined}
-      showsUserLocation={showsUserLocation}
-      showsCompass
+      provider={provider}
+      mapType={Platform.OS === 'android' ? 'none' : 'standard'}
+      initialRegion={{
+        latitude: position.latitude,
+        longitude: position.longitude,
+        latitudeDelta: 0.0055,
+        longitudeDelta: 0.0055,
+      }}
+      onPanDrag={onUserMove}
+      showsCompass={false}
+      showsPointsOfInterests={false}
+      toolbarEnabled={false}
       rotateEnabled
-      pitchEnabled
-      onPress={(event) => onPress?.(event.nativeEvent.coordinate)}
+      pitchEnabled={false}
     >
-      {coordinates.length > 1 ? (
-        <Polyline coordinates={coordinates} strokeColor={stroke} strokeWidth={5} />
+      <UrlTile
+        urlTemplate={OSM_TILE_URL_NATIVE}
+        maximumZ={OSM_TILE_MAX_ZOOM}
+        zIndex={-1}
+        shouldReplaceMapContent
+      />
+      <Polyline
+        coordinates={route}
+        strokeColor={stroke.route}
+        strokeWidth={6}
+        lineCap="round"
+        lineJoin="round"
+      />
+      {traveled.length > 1 ? (
+        <Polyline coordinates={traveled} strokeColor={stroke.traveled} strokeWidth={6} lineCap="round" />
       ) : null}
-      {extra.map((line, index) =>
-        line.coordinates.length > 1 ? (
-          <Polyline key={index} coordinates={line.coordinates} strokeColor={line.color} strokeWidth={4} />
-        ) : null,
-      )}
-      {markers.map((marker) => (
+
+      <Marker coordinate={SLAVIJA} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={tracks}>
+        <View style={styles.slavija}>
+          <Text style={styles.slavijaText}>Slavija 18.4K</Text>
+        </View>
+      </Marker>
+
+      <Marker coordinate={CHEER_ZONE} anchor={{ x: 0.5, y: 0 }} tracksViewChanges={tracks}>
+        <View style={styles.cheer}>
+          <Text style={styles.cheerText}>Cheer Zone</Text>
+        </View>
+      </Marker>
+
+      {STREET_LABELS.map((street) => (
         <Marker
-          key={marker.id}
-          coordinate={{ latitude: marker.latitude, longitude: marker.longitude }}
-          title={marker.title}
-          description={marker.description}
-          pinColor={marker.color ?? colors.red}
-          tracksViewChanges={false}
-        />
+          key={street.name}
+          coordinate={street.coordinate}
+          anchor={{ x: 0.5, y: 0.5 }}
+          tracksViewChanges={tracks}
+        >
+          <Text style={[styles.street, street.vertical && styles.streetVertical]}>{street.name}</Text>
+        </Marker>
       ))}
-      {children}
+
+      <Marker coordinate={SLAVIJA} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={tracks}>
+        <View style={styles.turnDot} />
+      </Marker>
+
+      <Marker coordinate={position} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges>
+        <View style={styles.runnerOuter}>
+          <View style={styles.runnerInner} />
+        </View>
+      </Marker>
+      <View pointerEvents="none" style={styles.osmAttr}>
+        <Text style={styles.osmAttrText}>{OSM_ATTRIBUTION_TEXT}</Text>
+      </View>
     </MapView>
   );
-});
-
-export function toMap(points: { lat: number; lng: number }[]): MapPoint[] {
-  return points.map((point) => ({ latitude: point.lat, longitude: point.lng }));
 }
 
-export type { MapMarkerProps };
+const styles = StyleSheet.create({
+  slavija: {
+    backgroundColor: colors.navy,
+    borderWidth: 1,
+    borderColor: colors.burgundy,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  slavijaText: {
+    ...fonts.bodySemi,
+    fontSize: 11,
+    color: colors.cream,
+  },
+  cheer: {
+    backgroundColor: colors.burgundy,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  cheerText: {
+    ...fonts.bodySemi,
+    fontSize: 11,
+    color: colors.white,
+  },
+  street: {
+    ...fonts.body,
+    fontSize: 11,
+    color: colors.cream,
+  },
+  streetVertical: {
+    width: 14,
+    lineHeight: 13,
+  },
+  turnDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.burgundy,
+    borderWidth: 2,
+    borderColor: colors.white,
+  },
+  runnerOuter: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: colors.navyDeep,
+    shadowOpacity: 0.45,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  runnerInner: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: colors.burgundy,
+  },
+  osmAttr: {
+    position: 'absolute',
+    left: 8,
+    bottom: 8,
+    backgroundColor: 'rgba(12,22,40,0.82)',
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  osmAttrText: {
+    ...fonts.body,
+    fontSize: 10,
+    color: colors.cream,
+  },
+});

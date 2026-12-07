@@ -1,44 +1,36 @@
-import { Ionicons } from "@expo/vector-icons";
-import { Tabs } from "expo-router";
-import { colors } from "@/theme";
+import { Redirect, Tabs } from 'expo-router';
+import { useRef } from 'react';
 
-export default function TabsLayout() {
+import { RaceTabBar } from '@/components/RaceTabBar';
+import { tabFadeTiming, useReduceMotion } from '@/constants/motion';
+import { useAuth } from '@/context/AuthContext';
+import { usePalette } from '@/context/ThemeContext';
+
+export default function TabLayout() {
+  const { ready, runner } = useAuth();
+  const reduceMotion = useReduceMotion();
+  const ui = usePalette();
+  const hadRunner = useRef(false);
+  if (runner) hadRunner.current = true;
+
+  if (!ready) return null;
+  if (!runner && !hadRunner.current) {
+    return <Redirect href="/" />;
+  }
+
   return (
     <Tabs
+      tabBar={(props) => <RaceTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarStyle: {
-          backgroundColor: colors.elevated,
-          borderTopColor: colors.line,
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 6,
-        },
-        tabBarActiveTintColor: colors.gold,
-        tabBarInactiveTintColor: colors.muted,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: "700" },
+        sceneStyle: { backgroundColor: ui.bg },
+        animation: reduceMotion ? 'none' : 'fade',
+        transitionSpec: reduceMotion ? undefined : tabFadeTiming,
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{ title: "Trka", tabBarIcon: ({ color, size }) => <Ionicons name="footsteps" color={typeof color === "string" ? color : colors.muted} size={size} /> }}
-      />
-      <Tabs.Screen
-        name="route"
-        options={{ title: "Staza", tabBarIcon: ({ color, size }) => <Ionicons name="map" color={typeof color === "string" ? color : colors.muted} size={size} /> }}
-      />
-      <Tabs.Screen
-        name="friends"
-        options={{ title: "Ljudi", tabBarIcon: ({ color, size }) => <Ionicons name="people" color={typeof color === "string" ? color : colors.muted} size={size} /> }}
-      />
-      <Tabs.Screen
-        name="board"
-        options={{ title: "Rang", tabBarIcon: ({ color, size }) => <Ionicons name="trophy" color={typeof color === "string" ? color : colors.muted} size={size} /> }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{ title: "Profil", tabBarIcon: ({ color, size }) => <Ionicons name="person" color={typeof color === "string" ? color : colors.muted} size={size} /> }}
-      />
+      <Tabs.Screen name="run" options={{ title: 'Run' }} />
+      <Tabs.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
+      <Tabs.Screen name="route" options={{ title: 'Route' }} />
     </Tabs>
   );
 }
